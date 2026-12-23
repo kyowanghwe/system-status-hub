@@ -1,0 +1,28 @@
+/* Subtle custom scrollbars */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(113, 113, 122, 0.35); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(113, 113, 122, 0.55); }
+
+/* Live operational dot pulse */
+@keyframes status-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(2.1); opacity: 0; }
+}
+.animate-status-pulse {
+  animation: status-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* 30-bar uptime tooltip */
+.bar-wrap:hover .bar-tooltip {
+  opacity: 1;
+  transform: translate(-50%, -6px);
+}
+
+/* Slide-over drawer animation */
+#detailDrawerPanel {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Small additions */
+button:disabled { opacity: 0.6; cursor: not-allowed; }

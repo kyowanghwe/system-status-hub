@@ -1,0 +1,62 @@
+[
+  {
+    "id": "svc-1",
+    "name": "My Newsboard",
+    "type": "web",
+    "url": "https://my-newsboard.pages.dev/",
+    "expectedStatus": 200,
+    "interval": 30,
+    "timeout": 5000,
+    "tags": ["web", "news", "pages"],
+    "notes": "Newsboard frontend hosted on Cloudflare Pages.",
+    "slowThreshold": 1500
+  },
+  {
+    "id": "svc-3",
+    "name": "Interview Prep",
+    "type": "web",
+    "url": "https://kyowanghwe.github.io/interview-prep/",
+    "expectedStatus": 200,
+    "interval": 60,
+    "timeout": 5000,
+    "tags": ["web", "github", "pages"],
+    "notes": "Interview Prep site hosted on GitHub Pages.",
+    "slowThreshold": 1500
+  },
+  {
+    "id": "svc-4",
+    "name": "Hanoi Events Worker",
+    "type": "worker",
+    "url": "https://hanoi-events.huycan19991999.workers.dev/events/hanoi",
+    "expectedStatus": 200,
+    "interval": 30,
+    "timeout": 5000,
+    "tags": ["worker", "events", "api"],
+    "notes": "Returns Hanoi events JSON; CORS enabled (Access-Control-Allow-Origin: *).",
+    "slowThreshold": 1500
+  },
+  {
+    "id": "svc-5",
+    "name": "Essential Commodities — Gold",
+    "type": "worker",
+    "url": "https://essential-commodities.huycan19991999.workers.dev/gold",
+    "expectedStatus": 200,
+    "interval": 30,
+    "timeout": 5000,
+    "tags": ["worker", "commodities", "gold", "api"],
+    "notes": "Gold price JSON from the essential-commodities worker; CORS enabled (Access-Control-Allow-Origin: *).",
+    "slowThreshold": 1500
+  },
+  {
+    "id": "svc-6",
+    "name": "Essential Commodities — Gas",
+    "type": "worker",
+    "url": "https://essential-commodities.huycan19991999.workers.dev/gas",
+    "expectedStatus": 200,
+    "interval": 30,
+    "timeout": 5000,
+    "tags": ["worker", "commodities", "gas", "api"],
+    "notes": "Petrolimex gas price JSON from the essential-commodities worker; CORS enabled (Access-Control-Allow-Origin: *).",
+    "slowThreshold": 1500
+  }
+]

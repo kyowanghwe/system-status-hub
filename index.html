@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Status Hub — Web &amp; Worker Status Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='%2310b981'/%3E%3C/svg%3E" />
+  <!-- Theme bootstrap: applies saved theme before paint (default dark) -->
+  <script>
+    try {
+      if (localStorage.getItem('system_status_hub_theme') === 'light') {
+        document.documentElement.classList.remove('dark');
+      } else {
+        document.documentElement.classList.add('dark');
+      }
+    } catch {}
+  </script>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Lucide Icons via CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="app.js" defer></script>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#09090b] dark:text-zinc-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- ===================== TOP HEADER & STATUS BANNER ===================== -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-zinc-800/80 bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand + Dynamic Overall Status -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex items-center justify-center w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 shrink-0">
+          <i data-lucide="activity" class="w-5 h-5"></i>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap min-w-0">
+          <span class="font-bold text-lg tracking-tight truncate">System Status Hub</span>
+          <div id="overallStatusBadge" class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Header Actions -->
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Auto-refresh Countdown Toggle -->
+        <button id="autoRefreshBtn" onclick="toggleAutoRefresh()" title="Pause/Resume Auto-Refresh" aria-label="Auto-refresh enabled. Activate to pause."
+          class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+          <span id="autoRefreshDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="autoRefreshLabel" class="font-mono">30s</span>
+        </button>
+
+        <!-- Ping All Now -->
+        <button id="pingAllBtn" onclick="pingAllServices()" aria-label="Ping all active services now"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+          <i data-lucide="refresh-cw" id="pingAllIcon" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">Ping All Now</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button onclick="toggleTheme()" title="Toggle Light/Dark Mode" aria-label="Toggle light or dark theme"
+          class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-zinc-300"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden text-slate-600"></i>
+        </button>
+
+        <!-- + Add Service -->
+        <button onclick="openServiceModal()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/20 transition-colors">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span>Add Service</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================== MAIN WORKSPACE ===================== -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+
+    <!-- 1. KPI Summary Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>Total Services</span>
+          <i data-lucide="layers" class="w-4 h-4 text-slate-400 dark:text-zinc-500"></i>
+        </div>
+        <div id="kpiTotal" class="text-2xl font-bold font-mono tracking-tight">0</div>
+        <div id="kpiBreakdown" class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">0 web · 0 worker</div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>Operational</span>
+          <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div id="kpiOperational" class="text-2xl font-bold font-mono tracking-tight text-emerald-600 dark:text-emerald-400">0</div>
+        <div class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">Healthy &amp; responding</div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>Degraded / Down</span>
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500"></i>
+        </div>
+        <div id="kpiIssues" class="text-2xl font-bold font-mono tracking-tight">0</div>
+        <div id="kpiIssuesSub" class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">0 down · 0 degraded</div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>Avg Latency</span>
+          <i data-lucide="zap" class="w-4 h-4 text-sky-500"></i>
+        </div>
+        <div id="kpiLatency" class="text-2xl font-bold font-mono tracking-tight">0<span class="text-sm font-normal text-slate-400 ml-0.5">ms</span></div>
+        <div class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">Active endpoints</div>
+      </div>
+
+      <div class="col-span-2 lg:col-span-1 rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>30d Uptime</span>
+          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div id="kpiUptime" class="text-2xl font-bold font-mono tracking-tight">99.9<span class="text-sm font-normal text-slate-400 ml-0.5">%</span></div>
+        <div class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">Rolling 30-day average</div>
+      </div>
+    </section>
+
+    <!-- 2. Controls & Filtering Toolbar -->
+    <section class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <!-- Filter Tabs -->
+      <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 overflow-x-auto">
+        <button data-filter="all" onclick="setFilter('all')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">All</button>
+        <button data-filter="web" onclick="setFilter('web')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">Web</button>
+        <button data-filter="worker" onclick="setFilter('worker')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">Worker</button>
+        <button data-filter="issues" onclick="setFilter('issues')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">Issues</button>
+        <button data-filter="paused" onclick="setFilter('paused')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">Paused</button>
+      </div>
+
+      <!-- Search + View Switcher -->
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1 md:w-72">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="searchInput" type="text" oninput="handleSearch(this.value)" placeholder="Search name, URL, or tag..."
+            class="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-white dark:bg-[#111114] border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all" aria-label="Search services" />
+        </div>
+
+        <!-- View Toggle -->
+        <div class="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shrink-0">
+          <button id="viewGridBtn" onclick="setView('grid')" title="Grid Cards View" aria-label="Grid cards view"
+            class="p-1.5 rounded-lg transition-all">
+            <i data-lucide="layout-grid" class="w-4 h-4"></i>
+          </button>
+          <button id="viewTableBtn" onclick="setView('table')" title="Compact Table View" aria-label="Compact table view"
+            class="p-1.5 rounded-lg transition-all">
+            <i data-lucide="list" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Services Container (Grid or Table) -->
+    <section id="servicesContainer">
+      <!-- Rendered dynamically by JS -->
+    </section>
+
+    <!-- 4. Recent Activity / Incident Feed -->
+    <section class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] overflow-hidden shadow-sm">
+      <div class="px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800/80 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="terminal" class="w-4 h-4 text-emerald-500"></i>
+          <h2 class="text-sm font-semibold">Recent Activity &amp; Incident Feed</h2>
+        </div>
+        <button onclick="clearActivityFeed()" class="text-[11px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors">
+          Clear Feed
+        </button>
+      </div>
+      <div id="activityFeed" class="divide-y divide-slate-100 dark:divide-zinc-800/60 max-h-72 overflow-y-auto">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 dark:border-zinc-800/80 py-4 text-center text-xs text-slate-500 dark:text-zinc-500">
+    System Status Hub · Data persisted in browser <code class="font-mono text-[11px] px-1 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800">localStorage</code> · Live browser health checks
+    <button id="resetDefaultsBtn" onclick="resetToDefaults()" class="ml-3 text-[11px] font-medium text-slate-400 dark:text-zinc-400 hover:text-emerald-500 dark:hover:text-emerald-400 transition-colors" title="Reset stored data to services.json defaults">Reset to services.json</button>
+  </footer>
+
+  <!-- ===================== SERVICE DETAIL SLIDE-OVER DRAWER ===================== -->
+  <div id="detailDrawer" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-label="Service detail">
+    <div id="detailBackdrop" onclick="closeDetailDrawer()" class="absolute inset-0 bg-black/60 backdrop-blur-sm opacity-0 transition-opacity duration-200"></div>
+    <aside id="detailDrawerPanel" class="absolute right-0 top-0 bottom-0 w-full max-w-xl bg-white dark:bg-[#111114] border-l border-slate-200 dark:border-zinc-800 shadow-2xl flex flex-col translate-x-full">
+      <!-- Drawer Header -->
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 mb-1">
+            <span id="drawerTypeBadge"></span>
+            <span id="drawerStatusBadge"></span>
+          </div>
+          <h2 id="drawerTitle" class="text-lg font-bold truncate">Service Name</h2>
+          <div class="flex items-center gap-2 mt-1">
+            <span id="drawerUrl" class="text-xs font-mono text-slate-500 dark:text-zinc-400 truncate">https://...</span>
+            <button id="drawerCopyBtn" class="text-slate-400 hover:text-emerald-500 transition-colors" title="Copy URL" aria-label="Copy service URL">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            </button>
+            <a id="drawerExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="text-slate-400 hover:text-emerald-500 transition-colors" title="Open URL" aria-label="Open service URL in a new tab">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            </a>
+          </div>
+        </div>
+        <button onclick="closeDetailDrawer()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-700 dark:hover:text-zinc-200 transition-colors" aria-label="Close detail drawer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Drawer Quick Actions -->
+      <div class="px-6 py-3 border-b border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/40 flex flex-wrap items-center gap-2">
+        <button id="drawerPingBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors">
+          <i data-lucide="activity" class="w-3.5 h-3.5"></i> Ping Now
+        </button>
+        <button id="drawerPauseBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors">
+          <i data-lucide="pause" class="w-3.5 h-3.5"></i> Pause
+        </button>
+        <button id="drawerEditBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors">
+          <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit
+        </button>
+        <button id="drawerDeleteBtn" class="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete
+        </button>
+      </div>
+
+      <!-- Drawer Body -->
+      <div class="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+        <!-- Metadata Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800">
+            <div class="text-[11px] text-slate-500 dark:text-zinc-400">Expected Status</div>
+            <div id="drawerExpectedStatus" class="text-sm font-mono font-semibold mt-0.5">200</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800">
+            <div class="text-[11px] text-slate-500 dark:text-zinc-400">Interval</div>
+            <div id="drawerInterval" class="text-sm font-mono font-semibold mt-0.5">30s</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800">
+            <div class="text-[11px] text-slate-500 dark:text-zinc-400">Timeout</div>
+            <div id="drawerTimeout" class="text-sm font-mono font-semibold mt-0.5">5000ms</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800">
+            <div class="text-[11px] text-slate-500 dark:text-zinc-400">30d Uptime</div>
+            <div id="drawerUptime" class="text-sm font-mono font-semibold text-emerald-500 mt-0.5">99.98%</div>
+          </div>
+        </div>
+
+        <!-- Tags & Notes -->
+        <div class="space-y-2">
+          <div id="drawerTags" class="flex flex-wrap gap-1.5"></div>
+          <p id="drawerNotes" class="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed"></p>
+        </div>
+
+        <!-- Interactive SVG Response Time Chart -->
+        <div class="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-900/40 p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Response Time (Last 20 Pings)</h3>
+            <span id="chartHoverInfo" class="text-xs font-mono text-emerald-500 h-4">Hover chart points</span>
+          </div>
+          <div id="svgChartContainer" class="w-full h-44"></div>
+        </div>
+
+        <!-- Recent Health Check Logs -->
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-3">Recent Health Check Logs</h3>
+          <div class="rounded-xl border border-slate-200 dark:border-zinc-800 overflow-hidden">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-zinc-900/80 text-slate-500 dark:text-zinc-400 border-b border-slate-200 dark:border-zinc-800">
+                <tr>
+                  <th class="px-3 py-2 font-medium">Time</th>
+                  <th class="px-3 py-2 font-medium">Status</th>
+                  <th class="px-3 py-2 font-medium">Latency</th>
+                  <th class="px-3 py-2 font-medium">Message</th>
+                </tr>
+              </thead>
+              <tbody id="drawerLogsBody" class="divide-y divide-slate-100 dark:divide-zinc-800/60 font-mono">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ===================== ADD / EDIT SERVICE MODAL ===================== -->
+  <div id="serviceModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Add / edit service">
+    <div onclick="closeServiceModal()" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-lg rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#111114] shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-bold">Add New Service</h3>
+        <button onclick="closeServiceModal()" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors" aria-label="Close modal">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="serviceForm" onsubmit="saveService(event)" class="p-6 space-y-4">
+        <input type="hidden" id="formServiceId" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Service Name *</label>
+            <input id="formName" type="text" required placeholder="e.g. Production API Gateway"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Type *</label>
+            <select id="formType"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500">
+              <option value="web">Web App</option>
+              <option value="worker">Worker</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Endpoint URL *</label>
+          <input id="formUrl" type="url" required placeholder="https://api.example.com/health"
+            class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Expected Status</label>
+            <input id="formExpectedStatus" type="number" value="200" min="100" max="599"
+              class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Interval (sec)</label>
+            <input id="formInterval" type="number" value="30" min="10" max="3600"
+              class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Timeout (ms)</label>
+            <input id="formTimeout" type="number" value="5000" min="500" max="30000"
+              class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Tags (comma-separated)</label>
+          <input id="formTags" type="text" placeholder="prod, eu-west, critical"
+            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Notes</label>
+          <textarea id="formNotes" rows="2" placeholder="Optional runbook notes or owner info..."
+            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 resize-none"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-zinc-800">
+          <button type="button" onclick="closeServiceModal()"
+            class="px-4 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+            Cancel
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/20 transition-colors">
+            Save Service
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== TOAST NOTIFICATION STACK ===================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none max-w-xs w-full" aria-live="polite"></div>
+
+</body>
+</html>
