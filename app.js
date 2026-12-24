@@ -960,9 +960,15 @@ function renderServices() {
     const avgLatency = timed.length ? Math.round(timed.reduce((sum, s) => sum + s.latency, 0) / timed.length) : null;
     const latencyText = avgLatency == null ? '—' : `${avgLatency}ms`;
 
+    const accentClass = group.key === 'web'
+      ? 'ss-group--web'
+      : group.key === 'worker'
+        ? 'ss-group--worker'
+        : 'ss-group--custom';
+
     return `
-      <section class="mb-6">
-        <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+      <section class="ss-group-section">
+        <div class="ss-group-wrapper ${accentClass} p-4">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
             <div>
               <h3 class="text-sm font-semibold text-slate-900 dark:text-zinc-100">${escapeHtml(humanizeType(group.key))}</h3>
@@ -978,7 +984,7 @@ function renderServices() {
   };
 
   const body = groups
-    ? groups.map(renderGroup).join('')
+    ? `<div class="ss-group-stack">${groups.map(renderGroup).join('')}</div>`
     : currentView === 'grid'
       ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(renderServiceCard).join('')}</div>`
       : renderServicesTable(list);
@@ -996,7 +1002,7 @@ function renderServiceCard(s) {
   const httpColor = (s.statusCode >= 400 || ((s.status === 'down' || s.status === 'timeout') && !s.statusCode)) ? 'text-rose-500' : '';
 
   return `
-    <article onclick="openDetailDrawer('${s.id}')" class="group relative rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-5 hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer shadow-sm flex flex-col">
+    <article onclick="openDetailDrawer('${s.id}')" class="group relative rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-5 hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer shadow-sm flex flex-col ss-service-card">
       <!-- Header row -->
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -1069,7 +1075,7 @@ function renderServiceCard(s) {
 
 function renderServicesTable(list) {
   return `
-    <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] overflow-hidden shadow-sm">
+    <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] overflow-hidden shadow-sm ss-group-table">
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
           <thead class="bg-slate-50 dark:bg-zinc-900/80 text-slate-500 dark:text-zinc-400 border-b border-slate-200 dark:border-zinc-800">

@@ -26,3 +26,83 @@
 
 /* Small additions */
 button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* --- Grouped All view: three-tier surface hierarchy ---
+   Tier 1: .ss-group-stack mat (outer area around/between groups)
+   Tier 2: .ss-group-wrapper bounded group surface + category accent
+   Tier 3: elevated service cards and tables inside each group */
+:root {
+  --ss-stack-bg: #e9eff6;
+  --ss-stack-border: #d5dfeb;
+  --ss-stack-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  --ss-group-bg: #f8fafc;
+  --ss-group-border: #cbd5e1;
+  --ss-group-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --ss-elevated-bg: #ffffff;
+  --ss-elevated-border: #cbd5e1;
+  --ss-elevated-border-hover: #94a3b8;
+  --ss-elevated-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04);
+  --ss-accent-web: #0ea5e9;
+  --ss-accent-worker: #8b5cf6;
+  --ss-accent-custom: #94a3b8;
+}
+html.dark {
+  --ss-stack-bg: #0e0e12;
+  --ss-stack-border: #1e1e24;
+  --ss-stack-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  --ss-group-bg: #141418;
+  --ss-group-border: #2c2c35;
+  --ss-group-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.22);
+  --ss-elevated-bg: #1a1a20;
+  --ss-elevated-border: #32323d;
+  --ss-elevated-border-hover: #454552;
+  --ss-elevated-shadow: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.25);
+  --ss-accent-web: #38bdf8;
+  --ss-accent-worker: #a78bfa;
+  --ss-accent-custom: #8b8b96;
+}
+
+.ss-group-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ss-stack-border);
+  background: var(--ss-stack-bg);
+  box-shadow: var(--ss-stack-shadow);
+}
+
+.ss-group-section {
+  margin: 0;
+  padding: 0;
+}
+
+/* Scoped with an html prefix so these tokens beat single/dark Tailwind utilities. */
+html .ss-group-stack .ss-group-wrapper {
+  border-radius: 0.875rem;
+  border: 1px solid var(--ss-group-border);
+  border-left: 3px solid var(--ss-accent-custom);
+  background: var(--ss-group-bg);
+  box-shadow: var(--ss-group-shadow);
+}
+html .ss-group-stack .ss-group-wrapper.ss-group--web { border-left-color: var(--ss-accent-web); }
+html .ss-group-stack .ss-group-wrapper.ss-group--worker { border-left-color: var(--ss-accent-worker); }
+html .ss-group-stack .ss-group-wrapper.ss-group--custom { border-left-color: var(--ss-accent-custom); }
+
+html .ss-group-stack .ss-service-card {
+  border-radius: 0.75rem;
+  border: 1px solid var(--ss-elevated-border);
+  background: var(--ss-elevated-bg);
+  box-shadow: var(--ss-elevated-shadow);
+}
+html .ss-group-stack .ss-service-card:hover {
+  border-color: var(--ss-elevated-border-hover);
+}
+
+html .ss-group-stack .ss-group-table {
+  border-radius: 0.75rem;
+  border: 1px solid var(--ss-elevated-border);
+  background: var(--ss-elevated-bg);
+  box-shadow: var(--ss-elevated-shadow);
+}
