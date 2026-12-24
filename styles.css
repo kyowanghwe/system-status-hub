@@ -32,7 +32,8 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
    Tier 2: .ss-group-wrapper bounded group surface + category accent
    Tier 3: elevated service cards and tables inside each group */
 :root {
-  --ss-stack-bg: #e9eff6;
+  --ss-canvas-bg: #d5e0ed;
+  --ss-stack-bg: #e4ebf4;
   --ss-stack-border: #d5dfeb;
   --ss-stack-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
   --ss-group-bg: #f8fafc;
@@ -47,7 +48,8 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
   --ss-accent-custom: #94a3b8;
 }
 html.dark {
-  --ss-stack-bg: #0e0e12;
+  --ss-canvas-bg: #0a101d;
+  --ss-stack-bg: #0f1726;
   --ss-stack-border: #1e1e24;
   --ss-stack-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
   --ss-group-bg: #141418;
@@ -61,6 +63,9 @@ html.dark {
   --ss-accent-worker: #a78bfa;
   --ss-accent-custom: #8b8b96;
 }
+
+html body.bg-slate-50 { background-color: var(--ss-canvas-bg); }
+html.dark body.bg-slate-50 { background-color: var(--ss-canvas-bg); }
 
 .ss-group-stack {
   display: flex;
