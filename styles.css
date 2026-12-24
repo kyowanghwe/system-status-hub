@@ -55,10 +55,10 @@ html.dark {
   --ss-group-bg: #1b2740;
   --ss-group-border: #3a4a67;
   --ss-group-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.22);
-  --ss-elevated-bg: #30303b;
-  --ss-elevated-border: #4a4a5c;
-  --ss-elevated-border-hover: #626278;
-  --ss-elevated-shadow: 0 2px 4px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.25);
+  --ss-elevated-bg: #0c0e14;
+  --ss-elevated-border: #2f3a4f;
+  --ss-elevated-border-hover: #4b5872;
+  --ss-elevated-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.3);
   --ss-accent-web: #38bdf8;
   --ss-accent-worker: #a78bfa;
   --ss-accent-custom: #8b8b96;
