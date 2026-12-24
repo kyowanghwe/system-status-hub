@@ -962,16 +962,17 @@ function renderServices() {
 
     return `
       <section class="mb-6">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
-          <div>
-            <h3 class="text-sm font-semibold text-slate-900 dark:text-zinc-100">${escapeHtml(humanizeType(group.key))}</h3>
-            <p class="text-[11px] text-slate-500 dark:text-zinc-400">${escapeHtml(countText)} · ${escapeHtml(summary)} · avg ${escapeHtml(latencyText)}</p>
+        <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900 dark:text-zinc-100">${escapeHtml(humanizeType(group.key))}</h3>
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">${escapeHtml(countText)} · ${escapeHtml(summary)} · avg ${escapeHtml(latencyText)}</p>
+            </div>
           </div>
-          <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase border shrink-0 ${typeBadgeClass(group.key)}">${escapeHtml(group.key)}</span>
+          ${currentView === 'grid'
+            ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${group.items.map(renderServiceCard).join('')}</div>`
+            : renderServicesTable(group.items)}
         </div>
-        ${currentView === 'grid'
-          ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${group.items.map(renderServiceCard).join('')}</div>`
-          : renderServicesTable(group.items)}
       </section>
     `;
   };
