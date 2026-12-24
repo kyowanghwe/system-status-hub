@@ -43,7 +43,8 @@
 
   <!-- ===================== TOP HEADER & STATUS BANNER ===================== -->
   <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-zinc-800/80 bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-md">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="min-h-16 py-2 flex items-center justify-between gap-3">
       <!-- Brand + Dynamic Overall Status -->
       <div class="flex items-center gap-3 min-w-0">
         <div class="flex items-center justify-center w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 shrink-0">
@@ -58,7 +59,7 @@
       </div>
 
       <!-- Header Actions -->
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-2 shrink-0 whitespace-nowrap">
         <!-- Auto-refresh Countdown Toggle -->
         <button id="autoRefreshBtn" onclick="toggleAutoRefresh()" title="Pause/Resume Auto-Refresh" aria-label="Auto-refresh enabled. Activate to pause."
           class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
@@ -87,59 +88,51 @@
           <span>Add Service</span>
         </button>
       </div>
+      </div>
+
+      <!-- Compact KPI telemetry strip (scrolls horizontally on narrow widths) -->
+      <div id="kpiStrip" class="ss-kpi-strip flex flex-nowrap items-center gap-1.5 sm:gap-2 overflow-x-auto min-w-0 pb-2.5 -mt-0.5" role="group" aria-label="Live summary metrics">
+        <!-- Chip 1: Total Services -->
+        <div id="kpiTotalChip" class="ss-kpi-chip inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800/80 bg-slate-50/80 dark:bg-zinc-900/60 px-2.5 py-1 shrink-0 whitespace-nowrap" role="group" title="Total Services: 0 (0 web · 0 worker)" aria-label="Total Services: 0 (0 web · 0 worker)">
+          <i data-lucide="layers" class="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-zinc-500"></i>
+          <span class="text-[11px] font-medium text-slate-500 dark:text-zinc-400">Total</span>
+          <div id="kpiTotal" class="font-mono font-semibold tabular-nums text-xs text-slate-900 dark:text-zinc-100">0</div>
+          <span id="kpiBreakdown" class="sr-only">0 web · 0 worker</span>
+        </div>
+
+        <!-- Chip 2: Operational -->
+        <div id="kpiOperationalChip" class="ss-kpi-chip inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800/80 bg-slate-50/80 dark:bg-zinc-900/60 px-2.5 py-1 shrink-0 whitespace-nowrap" role="group" title="Operational: 0 of 0 — healthy &amp; responding" aria-label="Operational: 0 of 0 — healthy &amp; responding">
+          <i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0 text-emerald-500"></i>
+          <span class="text-[11px] font-medium text-slate-500 dark:text-zinc-400">Operational</span>
+          <div id="kpiOperational" class="font-mono font-semibold tabular-nums text-xs text-emerald-600 dark:text-emerald-400">0</div>
+        </div>
+
+        <!-- Chip 3: Degraded / Down -->
+        <div id="kpiIssuesChip" class="ss-kpi-chip inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800/80 bg-slate-50/80 dark:bg-zinc-900/60 px-2.5 py-1 shrink-0 whitespace-nowrap" role="group" title="Degraded / Down: 0 — 0 down · 0 timeout · 0 degraded" aria-label="Degraded / Down: 0 — 0 down · 0 timeout · 0 degraded">
+          <i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0 text-amber-500"></i>
+          <span class="text-[11px] font-medium text-slate-500 dark:text-zinc-400">Degraded / Down</span>
+          <div id="kpiIssues" class="font-mono font-semibold tabular-nums text-xs text-slate-900 dark:text-zinc-100">0</div>
+          <span id="kpiIssuesSub" class="sr-only">0 down · 0 timeout · 0 degraded</span>
+        </div>
+
+        <!-- Chip 4: Avg Latency -->
+        <div id="kpiLatencyChip" class="ss-kpi-chip inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800/80 bg-slate-50/80 dark:bg-zinc-900/60 px-2.5 py-1 shrink-0 whitespace-nowrap" role="group" title="Avg Latency: 0ms — active endpoints" aria-label="Avg Latency: 0ms — active endpoints">
+          <i data-lucide="zap" class="w-3.5 h-3.5 shrink-0 text-sky-500"></i>
+          <span class="text-[11px] font-medium text-slate-500 dark:text-zinc-400">Avg Latency</span>
+          <div id="kpiLatency" class="font-mono font-semibold tabular-nums text-xs text-slate-900 dark:text-zinc-100">0<span class="text-[10px] font-normal text-slate-400 dark:text-zinc-500 ml-0.5">ms</span></div>
+        </div>
+
+        <!-- Chip 5: 30d Uptime -->
+        <div id="kpiUptimeChip" class="ss-kpi-chip inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800/80 bg-slate-50/80 dark:bg-zinc-900/60 px-2.5 py-1 shrink-0 whitespace-nowrap" role="group" title="30d Uptime: 99.9% — rolling 30-day average" aria-label="30d Uptime: 99.9% — rolling 30-day average">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0 text-emerald-500"></i>
+          <span class="text-[11px] font-medium text-slate-500 dark:text-zinc-400">30d Uptime</span>
+          <div id="kpiUptime" class="font-mono font-semibold tabular-nums text-xs text-slate-900 dark:text-zinc-100">99.9<span class="text-[10px] font-normal text-slate-400 dark:text-zinc-500 ml-0.5">%</span></div>
+        </div>
+      </div>
     </div>
   </header>
-
   <!-- ===================== MAIN WORKSPACE ===================== -->
   <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
-
-    <!-- 1. KPI Summary Cards -->
-    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
-        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
-          <span>Total Services</span>
-          <i data-lucide="layers" class="w-4 h-4 text-slate-400 dark:text-zinc-500"></i>
-        </div>
-        <div id="kpiTotal" class="text-2xl font-bold font-mono tracking-tight">0</div>
-        <div id="kpiBreakdown" class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">0 web · 0 worker</div>
-      </div>
-
-      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
-        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
-          <span>Operational</span>
-          <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>
-        </div>
-        <div id="kpiOperational" class="text-2xl font-bold font-mono tracking-tight text-emerald-600 dark:text-emerald-400">0</div>
-        <div class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">Healthy &amp; responding</div>
-      </div>
-
-      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
-        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
-          <span>Degraded / Down</span>
-          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500"></i>
-        </div>
-        <div id="kpiIssues" class="text-2xl font-bold font-mono tracking-tight">0</div>
-        <div id="kpiIssuesSub" class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">0 down · 0 degraded</div>
-      </div>
-
-      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
-        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
-          <span>Avg Latency</span>
-          <i data-lucide="zap" class="w-4 h-4 text-sky-500"></i>
-        </div>
-        <div id="kpiLatency" class="text-2xl font-bold font-mono tracking-tight">0<span class="text-sm font-normal text-slate-400 ml-0.5">ms</span></div>
-        <div class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">Active endpoints</div>
-      </div>
-
-      <div class="col-span-2 lg:col-span-1 rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
-        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
-          <span>30d Uptime</span>
-          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
-        </div>
-        <div id="kpiUptime" class="text-2xl font-bold font-mono tracking-tight">99.9<span class="text-sm font-normal text-slate-400 ml-0.5">%</span></div>
-        <div class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">Rolling 30-day average</div>
-      </div>
-    </section>
 
     <!-- 2. Controls & Filtering Toolbar -->
     <section class="flex flex-col md:flex-row md:items-center justify-between gap-3">

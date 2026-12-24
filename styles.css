@@ -108,3 +108,19 @@ html .ss-group-stack .ss-group-table {
   background: var(--ss-elevated-bg);
   box-shadow: var(--ss-elevated-shadow);
 }
+
+/* KPI telemetry strip in the top navbar */
+.ss-kpi-strip {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.ss-kpi-strip::-webkit-scrollbar { display: none; }
+
+.ss-kpi-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

@@ -813,11 +813,29 @@ function renderKPIs() {
   const issuesCount = down + timeoutCount + degraded;
   if (elIssues) {
     elIssues.textContent = issuesCount;
-    elIssues.className = `text-2xl font-bold font-mono tracking-tight ${(down + timeoutCount) > 0 ? 'text-rose-500' : degraded > 0 ? 'text-amber-500' : ''}`;
+    const issueColor = (down + timeoutCount) > 0
+      ? 'text-rose-500'
+      : degraded > 0
+        ? 'text-amber-500'
+        : 'text-slate-900 dark:text-zinc-100';
+    elIssues.className = `font-mono font-semibold tabular-nums text-xs ${issueColor}`;
   }
   if (elIssuesSub) elIssuesSub.textContent = `${down} down · ${timeoutCount} timeout · ${degraded} degraded`;
-  if (elLatency) elLatency.innerHTML = `${avgLatency}<span class="text-sm font-normal text-slate-400 ml-0.5">ms</span>`;
-  if (elUptime) elUptime.innerHTML = `${avgUptime}<span class="text-sm font-normal text-slate-400 ml-0.5">%</span>`;
+  if (elLatency) elLatency.innerHTML = `${avgLatency}<span class="text-[10px] font-normal text-slate-400 dark:text-zinc-500 ml-0.5">ms</span>`;
+  if (elUptime) elUptime.innerHTML = `${avgUptime}<span class="text-[10px] font-normal text-slate-400 dark:text-zinc-500 ml-0.5">%</span>`;
+
+  // Keep full breakdown text in chip tooltips and aria-labels.
+  const setChipMeta = (id, text) => {
+    const chip = document.getElementById(id);
+    if (!chip) return;
+    chip.title = text;
+    chip.setAttribute('aria-label', text);
+  };
+  setChipMeta('kpiTotalChip', `Total Services: ${total} (${webCount} web · ${workerCount} worker)`);
+  setChipMeta('kpiOperationalChip', `Operational: ${operational} of ${total} — healthy & responding`);
+  setChipMeta('kpiIssuesChip', `Degraded / Down: ${issuesCount} — ${down} down · ${timeoutCount} timeout · ${degraded} degraded`);
+  setChipMeta('kpiLatencyChip', `Avg Latency: ${avgLatency}ms — active endpoints`);
+  setChipMeta('kpiUptimeChip', `30d Uptime: ${avgUptime}% — rolling 30-day average`);
 }
 
 function renderControlsUI() {
