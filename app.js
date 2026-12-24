@@ -987,11 +987,9 @@ function renderServices() {
     return `
       <section class="ss-group-section">
         <div class="ss-group-wrapper ${accentClass} p-4">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
-            <div>
-              <h3 class="text-sm font-semibold text-slate-900 dark:text-zinc-100">${escapeHtml(humanizeType(group.key))}</h3>
-              <p class="text-[11px] text-slate-500 dark:text-zinc-400">${escapeHtml(countText)} · ${escapeHtml(summary)} · avg ${escapeHtml(latencyText)}</p>
-            </div>
+          <div class="ss-group-header flex flex-wrap items-baseline gap-3 gap-y-0.5 min-w-0 mb-3">
+            <h3 class="ss-group-title text-[0.9375rem] font-semibold tracking-[-0.015em] leading-snug text-[#0f172a] dark:text-[#fafafa]">${escapeHtml(humanizeType(group.key))}</h3>
+            <p class="ss-group-summary min-w-0 text-[0.6875rem] font-medium text-[#475569] dark:text-[#d4d4d8] tabular-nums whitespace-normal sm:whitespace-nowrap">${escapeHtml(countText)} · ${escapeHtml(summary)} · avg ${escapeHtml(latencyText)}</p>
           </div>
           ${currentView === 'grid'
             ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${group.items.map(renderServiceCard).join('')}</div>`

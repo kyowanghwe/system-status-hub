@@ -109,6 +109,29 @@ html .ss-group-stack .ss-group-table {
   box-shadow: var(--ss-elevated-shadow);
 }
 
+/* Group header: single baseline-aligned row, wrapping safely on narrow widths */
+.ss-group-title {
+  flex-shrink: 0;
+  max-width: 100%;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.ss-group-summary {
+  min-width: 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .ss-group-summary {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+}
+
 /* KPI telemetry strip in the top navbar */
 .ss-kpi-strip {
   flex-wrap: nowrap;
