@@ -104,7 +104,7 @@ function normalizeService(raw) {
   return {
     id: isValidId(raw.id) ? raw.id : generateId(),
     name,
-    type: raw.type === 'worker' ? 'worker' : 'web',
+    type: typeof raw.type === 'string' && ID_RE.test(raw.type) ? raw.type : 'web',
     url,
     expectedStatus: clampNumber(raw.expectedStatus, 100, 599, 200),
     interval: clampNumber(raw.interval, 10, 3600, 30),
@@ -861,6 +861,46 @@ function getFilteredServices() {
   });
 }
 
+function humanizeType(type) {
+  const map = { web: 'Web', worker: 'Worker' };
+  if (map[type]) return map[type];
+  if (typeof type === 'string' && type.trim()) {
+    return type
+      .split(/[_-]+/)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+      .join(' ');
+  }
+  return 'Other';
+}
+
+function typeBadgeClass(type) {
+  if (type === 'web') return 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20';
+  if (type === 'worker') return 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20';
+  return 'bg-zinc-500/10 text-zinc-500 dark:text-zinc-400 border-zinc-500/20';
+}
+
+// Groups filtered services only when the All tab is active. Web and Worker
+// groups come first, then any additional live types sorted alphabetically.
+// Item order within each group is preserved. Other tabs stay flat.
+function groupFilteredServices(list) {
+  if (currentFilter !== 'all') return null;
+  const groups = new Map();
+  list.forEach((s) => {
+    const key = typeof s.type === 'string' && s.type ? s.type : 'web';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  });
+  const ordered = [];
+  for (const key of ['web', 'worker']) {
+    if (groups.has(key)) {
+      ordered.push({ key, items: groups.get(key) });
+      groups.delete(key);
+    }
+  }
+  [...groups.keys()].sort().forEach((key) => ordered.push({ key, items: groups.get(key) }));
+  return ordered;
+}
+
 function renderUptimeBars(history) {
   return `
     <div class="flex items-end gap-[2px] h-7 w-full mt-3">
@@ -902,18 +942,52 @@ function renderServices() {
     return;
   }
 
-  if (currentView === 'grid') {
-    container.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(renderServiceCard).join('')}</div>`;
-  } else {
-    container.innerHTML = renderServicesTable(list);
-  }
+  const groups = groupFilteredServices(list);
+  const renderGroup = (group) => {
+    const live = group.items.filter((s) => !s.paused && s.status !== 'paused');
+    const down = live.filter((s) => s.status === 'down' || s.status === 'timeout').length;
+    const degraded = live.filter((s) => s.status === 'degraded').length;
+    const operational = live.filter((s) => s.status === 'operational').length;
+    const paused = group.items.length - live.length;
+    const countText = group.items.length === 1 ? '1 service' : `${group.items.length} services`;
+    const summary = [
+      operational && `${operational} operational`,
+      degraded && `${degraded} degraded`,
+      down && `${down} down`,
+      paused && `${paused} paused`
+    ].filter(Boolean).join(' · ') || '—';
+    const timed = live.filter((s) => s.latency > 0);
+    const avgLatency = timed.length ? Math.round(timed.reduce((sum, s) => sum + s.latency, 0) / timed.length) : null;
+    const latencyText = avgLatency == null ? '—' : `${avgLatency}ms`;
+
+    return `
+      <section class="mb-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-zinc-100">${escapeHtml(humanizeType(group.key))}</h3>
+            <p class="text-[11px] text-slate-500 dark:text-zinc-400">${escapeHtml(countText)} · ${escapeHtml(summary)} · avg ${escapeHtml(latencyText)}</p>
+          </div>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase border shrink-0 ${typeBadgeClass(group.key)}">${escapeHtml(group.key)}</span>
+        </div>
+        ${currentView === 'grid'
+          ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${group.items.map(renderServiceCard).join('')}</div>`
+          : renderServicesTable(group.items)}
+      </section>
+    `;
+  };
+
+  const body = groups
+    ? groups.map(renderGroup).join('')
+    : currentView === 'grid'
+      ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(renderServiceCard).join('')}</div>`
+      : renderServicesTable(list);
+
+  container.innerHTML = body;
 }
 
 function renderServiceCard(s) {
   const meta = statusMeta(s.status);
-  const typeBadge = s.type === 'web'
-    ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20'
-    : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20';
+  const typeBadge = typeBadgeClass(s.type);
   const latencyText = s.status === 'paused' ? '—' : (s.status === 'down' || s.status === 'timeout') ? 'ERR' : `${s.latency}ms`;
   const latencyColor = s.status === 'paused' ? '' : (s.status === 'down' || s.status === 'timeout') ? 'text-rose-500' : s.latency > 500 ? 'text-amber-500' : 'text-slate-700 dark:text-zinc-200';
   const httpValue = s.status === 'paused' ? 'PAUSED' : (s.statusCode ? s.statusCode : '—');
@@ -1011,9 +1085,7 @@ function renderServicesTable(list) {
           <tbody class="divide-y divide-slate-100 dark:divide-zinc-800/60">
             ${list.map(s => {
               const meta = statusMeta(s.status);
-              const typeBadge = s.type === 'web'
-                ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20'
-                : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20';
+              const typeBadge = typeBadgeClass(s.type);
               const httpValue = s.status === 'paused' ? 'PAUSED' : (s.statusCode ? s.statusCode : '—');
               const httpTitle = (!s.statusCode && s.status !== 'paused') ? ` title="${escapeHtml(s.message || '')}"` : '';
               const httpClass = (s.statusCode >= 400 || ((s.status === 'down' || s.status === 'timeout') && !s.statusCode)) ? ' text-rose-500' : '';
@@ -1150,13 +1222,10 @@ function populateDrawer(id) {
   const s = services.find(x => x.id === id);
   if (!s) return;
   const meta = statusMeta(s.status);
-  const typeBadgeClass = s.type === 'web'
-    ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20'
-    : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20';
 
   const elType = document.getElementById('drawerTypeBadge');
   const elStatus = document.getElementById('drawerStatusBadge');
-  if (elType) { elType.className = `px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${typeBadgeClass}`; elType.textContent = s.type; }
+  if (elType) { elType.className = `px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${typeBadgeClass(s.type)}`; elType.textContent = s.type; }
   if (elStatus) { elStatus.className = `inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${meta.badge}`; elStatus.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${meta.dot}"></span>${meta.label}`; }
 
   const elTitle = document.getElementById('drawerTitle');
@@ -1320,13 +1389,25 @@ function openServiceModal(editId = null) {
   const form = document.getElementById('serviceForm');
   form.reset();
 
+  // Add-service keeps the built-in Web/Worker options only; remove any
+  // temporary custom category option left over from a previous edit.
+  const formType = document.getElementById('formType');
+  formType.querySelectorAll('option[data-custom-type]').forEach((o) => o.remove());
+
   if (editId) {
     const s = services.find(x => x.id === editId);
     if (!s) return;
     document.getElementById('modalTitle').textContent = 'Edit Service';
     document.getElementById('formServiceId').value = s.id;
     document.getElementById('formName').value = s.name;
-    document.getElementById('formType').value = s.type;
+    if (Array.from(formType.options).every((o) => o.value !== s.type)) {
+      const opt = document.createElement('option');
+      opt.value = s.type;
+      opt.textContent = humanizeType(s.type);
+      opt.dataset.customType = 'true';
+      formType.add(opt);
+    }
+    formType.value = s.type;
     document.getElementById('formUrl').value = s.url;
     document.getElementById('formExpectedStatus').value = s.expectedStatus || 200;
     document.getElementById('formInterval').value = s.interval || 30;
@@ -1358,7 +1439,7 @@ async function saveService(e) {
   e.preventDefault();
   const id = document.getElementById('formServiceId').value;
   const name = document.getElementById('formName').value.trim().slice(0, 80);
-  const type = document.getElementById('formType').value === 'worker' ? 'worker' : 'web';
+  const type = document.getElementById('formType').value || 'web';
   const rawUrl = document.getElementById('formUrl').value.trim();
   const expectedStatus = clampNumber(document.getElementById('formExpectedStatus').value, 100, 599, 200);
   const interval = clampNumber(document.getElementById('formInterval').value, 10, 3600, 30);

@@ -9,6 +9,7 @@ The file `pulseboard_web_worker_status_dashboard.html` is the untouched design r
 - KPI cards: Total Services (web/worker breakdown), Operational, Degraded / Down, Avg Latency, 30d Uptime
 - Overall status badge: All Systems Operational / Partial Degraded Performance / Major Outage (N Down)
 - Filter tabs: All / Web / Worker / Issues / Paused
+- All view groups services by type (Web, Worker, then custom types alphabetically) with per-group headers showing live count, status summary, and average latency; other tabs stay flat
 - Search by name, URL, or tag; Grid and Table views
 - 30-day uptime bar charts with hover tooltips per service
 - Service detail slide-over drawer with SVG response-time chart and recent health-check logs
@@ -42,7 +43,7 @@ The file `pulseboard_web_worker_status_dashboard.html` is the untouched design r
 |-------|------|-------------|
 | `id` | string | Unique id (`^[A-Za-z0-9_-]{1,64}$`), auto-generated if invalid |
 | `name` | string | Service display name |
-| `type` | `"web" \| "worker"` | Service category |
+| `type` | `"web" \| "worker" \| string` | Service category. `"web"` and `"worker"` are the built-in categories; custom values (for example `"edge-api"`) are preserved and grouped dynamically in the All view. Add-service UI offers Web/Worker only. |
 | `url` | string | http/https endpoint URL |
 | `expectedStatus` | number | Expected HTTP status (100–599, default 200) |
 | `interval` | number | Configured interval in seconds (10–3600, default 30); stored and shown in the detail drawer. The auto-refresh sweep itself runs every 30 seconds for all active services. |
