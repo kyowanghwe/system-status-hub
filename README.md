@@ -27,7 +27,7 @@ The file `pulseboard_web_worker_status_dashboard.html` is the untouched design r
 | `index.html` | Markup: header, KPIs, controls, services grid/table, feed, drawer, modal, toasts |
 | `styles.css` | Custom scrollbars, `status-pulse` animation, uptime-bar tooltips, drawer transition, small additions |
 | `app.js` | All application logic: storage, real health checks, rendering, UI interactions |
-| `services.json` | Default service definitions (5 services: 2 web, 3 worker) |
+| `services.json` | Default service definitions (6 services: 3 web, 3 worker) |
 | `README.md` | This documentation |
 | `LICENSE` | MIT license |
 | `pulseboard_web_worker_status_dashboard.html` | Untouched design reference (read-only) |
@@ -71,9 +71,10 @@ The file `pulseboard_web_worker_status_dashboard.html` is the untouched design r
 ]
 ```
 
-The default entries are the project's real web and Cloudflare Worker endpoints (2 web, 3 worker), and all five return `200` with `Access-Control-Allow-Origin: *`:
+The default entries are the project's real web and Cloudflare Pages endpoints (3 web, 3 worker), and all six return `200` with `Access-Control-Allow-Origin: *`:
 
 - **My Newsboard** — `https://my-newsboard.pages.dev/` (web)
+- **PDF Reader** — `https://hwe-pdf-reader.pages.dev/` (web)
 - **Interview Prep** — `https://kyowanghwe.github.io/interview-prep/` (web)
 - **Hanoi Events Worker** — `https://hanoi-events.huycan19991999.workers.dev/events/hanoi` (worker)
 - **Essential Commodities — Gold** — `https://essential-commodities.huycan19991999.workers.dev/gold` (worker)

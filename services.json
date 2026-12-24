@@ -58,5 +58,17 @@
     "tags": ["worker", "commodities", "gas", "api"],
     "notes": "Petrolimex gas price JSON from the essential-commodities worker; CORS enabled (Access-Control-Allow-Origin: *).",
     "slowThreshold": 1500
+  },
+  {
+    "id": "svc-7",
+    "name": "PDF Reader",
+    "type": "web",
+    "url": "https://hwe-pdf-reader.pages.dev/",
+    "expectedStatus": 200,
+    "interval": 30,
+    "timeout": 5000,
+    "tags": ["web", "pdf", "pages"],
+    "notes": "PDF reader frontend hosted on Cloudflare Pages.",
+    "slowThreshold": 1500
   }
 ]

@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseBoard — Web & Worker Status Dashboard</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons via CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Subtle custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(113, 113, 122, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(113, 113, 122, 0.55); }
+
+    /* Live operational dot pulse */
+    @keyframes status-pulse {
+      0%, 100% { transform: scale(1); opacity: 0.75; }
+      50% { transform: scale(2.1); opacity: 0; }
+    }
+    .animate-status-pulse {
+      animation: status-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    /* 30-bar uptime tooltip */
+    .bar-wrap:hover .bar-tooltip {
+      opacity: 1;
+      transform: translate(-50%, -6px);
+    }
+
+    /* Slide-over drawer animation */
+    #detailDrawerPanel {
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#09090b] dark:text-zinc-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- ===================== TOP HEADER & STATUS BANNER ===================== -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-zinc-800/80 bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand + Dynamic Overall Status -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex items-center justify-center w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 shrink-0">
+          <i data-lucide="activity" class="w-5 h-5"></i>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap min-w-0">
+          <span class="font-bold text-lg tracking-tight truncate">PulseBoard</span>
+          <div id="overallStatusBadge" class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Header Actions -->
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Auto-refresh Countdown Toggle -->
+        <button id="autoRefreshBtn" onclick="toggleAutoRefresh()" title="Pause/Resume Auto-Refresh"
+          class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+          <span id="autoRefreshDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="autoRefreshLabel" class="font-mono">30s</span>
+        </button>
+
+        <!-- Ping All Now -->
+        <button id="pingAllBtn" onclick="pingAllServices()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+          <i data-lucide="refresh-cw" id="pingAllIcon" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">Ping All Now</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button onclick="toggleTheme()" title="Toggle Light/Dark Mode"
+          class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-zinc-300"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden text-slate-600"></i>
+        </button>
+
+        <!-- + Add Service -->
+        <button onclick="openServiceModal()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/20 transition-colors">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span>Add Service</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================== MAIN WORKSPACE ===================== -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+
+    <!-- 1. KPI Summary Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>Total Services</span>
+          <i data-lucide="layers" class="w-4 h-4 text-slate-400 dark:text-zinc-500"></i>
+        </div>
+        <div id="kpiTotal" class="text-2xl font-bold font-mono tracking-tight">0</div>
+        <div id="kpiBreakdown" class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">0 web · 0 worker</div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>Operational</span>
+          <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div id="kpiOperational" class="text-2xl font-bold font-mono tracking-tight text-emerald-600 dark:text-emerald-400">0</div>
+        <div class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">Healthy &amp; responding</div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>Degraded / Down</span>
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500"></i>
+        </div>
+        <div id="kpiIssues" class="text-2xl font-bold font-mono tracking-tight">0</div>
+        <div id="kpiIssuesSub" class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">0 down · 0 degraded</div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>Avg Latency</span>
+          <i data-lucide="zap" class="w-4 h-4 text-sky-500"></i>
+        </div>
+        <div id="kpiLatency" class="text-2xl font-bold font-mono tracking-tight">0<span class="text-sm font-normal text-slate-400 ml-0.5">ms</span></div>
+        <div class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">Active endpoints</div>
+      </div>
+
+      <div class="col-span-2 lg:col-span-1 rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-zinc-400 mb-2">
+          <span>30d Uptime</span>
+          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div id="kpiUptime" class="text-2xl font-bold font-mono tracking-tight">99.9<span class="text-sm font-normal text-slate-400 ml-0.5">%</span></div>
+        <div class="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">Rolling 30-day average</div>
+      </div>
+    </section>
+
+    <!-- 2. Controls & Filtering Toolbar -->
+    <section class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <!-- Filter Tabs -->
+      <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 overflow-x-auto">
+        <button data-filter="all" onclick="setFilter('all')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">All</button>
+        <button data-filter="web" onclick="setFilter('web')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">Web</button>
+        <button data-filter="worker" onclick="setFilter('worker')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">Worker</button>
+        <button data-filter="issues" onclick="setFilter('issues')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">Issues</button>
+        <button data-filter="paused" onclick="setFilter('paused')" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all">Paused</button>
+      </div>
+
+      <!-- Search + View Switcher -->
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1 md:w-72">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="searchInput" type="text" oninput="handleSearch(this.value)" placeholder="Search name, URL, or tag..."
+            class="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-white dark:bg-[#111114] border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all" />
+        </div>
+
+        <!-- View Toggle -->
+        <div class="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shrink-0">
+          <button id="viewGridBtn" onclick="setView('grid')" title="Grid Cards View"
+            class="p-1.5 rounded-lg transition-all">
+            <i data-lucide="layout-grid" class="w-4 h-4"></i>
+          </button>
+          <button id="viewTableBtn" onclick="setView('table')" title="Compact Table View"
+            class="p-1.5 rounded-lg transition-all">
+            <i data-lucide="list" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Services Container (Grid or Table) -->
+    <section id="servicesContainer">
+      <!-- Rendered dynamically by JS -->
+    </section>
+
+    <!-- 4. Recent Activity / Incident Feed -->
+    <section class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] overflow-hidden shadow-sm">
+      <div class="px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800/80 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="terminal" class="w-4 h-4 text-emerald-500"></i>
+          <h2 class="text-sm font-semibold">Recent Activity &amp; Incident Feed</h2>
+        </div>
+        <button onclick="clearActivityFeed()" class="text-[11px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors">
+          Clear Feed
+        </button>
+      </div>
+      <div id="activityFeed" class="divide-y divide-slate-100 dark:divide-zinc-800/60 max-h-72 overflow-y-auto">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 dark:border-zinc-800/80 py-4 text-center text-xs text-slate-500 dark:text-zinc-500">
+    PulseBoard Local Monitor · Data persisted in browser <code class="font-mono text-[11px] px-1 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800">localStorage</code> · Simulated live health checks
+  </footer>
+
+  <!-- ===================== SERVICE DETAIL SLIDE-OVER DRAWER ===================== -->
+  <div id="detailDrawer" class="fixed inset-0 z-50 hidden">
+    <div id="detailBackdrop" onclick="closeDetailDrawer()" class="absolute inset-0 bg-black/60 backdrop-blur-sm opacity-0 transition-opacity duration-200"></div>
+    <aside id="detailDrawerPanel" class="absolute right-0 top-0 bottom-0 w-full max-w-xl bg-white dark:bg-[#111114] border-l border-slate-200 dark:border-zinc-800 shadow-2xl flex flex-col translate-x-full">
+      <!-- Drawer Header -->
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 mb-1">
+            <span id="drawerTypeBadge"></span>
+            <span id="drawerStatusBadge"></span>
+          </div>
+          <h2 id="drawerTitle" class="text-lg font-bold truncate">Service Name</h2>
+          <div class="flex items-center gap-2 mt-1">
+            <span id="drawerUrl" class="text-xs font-mono text-slate-500 dark:text-zinc-400 truncate">https://...</span>
+            <button id="drawerCopyBtn" class="text-slate-400 hover:text-emerald-500 transition-colors" title="Copy URL">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            </button>
+            <a id="drawerExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="text-slate-400 hover:text-emerald-500 transition-colors" title="Open URL">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            </a>
+          </div>
+        </div>
+        <button onclick="closeDetailDrawer()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-700 dark:hover:text-zinc-200 transition-colors">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Drawer Quick Actions -->
+      <div class="px-6 py-3 border-b border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/40 flex flex-wrap items-center gap-2">
+        <button id="drawerPingBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors">
+          <i data-lucide="activity" class="w-3.5 h-3.5"></i> Ping Now
+        </button>
+        <button id="drawerPauseBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors">
+          <i data-lucide="pause" class="w-3.5 h-3.5"></i> Pause
+        </button>
+        <button id="drawerEditBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors">
+          <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit
+        </button>
+        <button id="drawerDeleteBtn" class="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete
+        </button>
+      </div>
+
+      <!-- Drawer Body -->
+      <div class="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+        <!-- Metadata Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800">
+            <div class="text-[11px] text-slate-500 dark:text-zinc-400">Expected Status</div>
+            <div id="drawerExpectedStatus" class="text-sm font-mono font-semibold mt-0.5">200</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800">
+            <div class="text-[11px] text-slate-500 dark:text-zinc-400">Interval</div>
+            <div id="drawerInterval" class="text-sm font-mono font-semibold mt-0.5">30s</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800">
+            <div class="text-[11px] text-slate-500 dark:text-zinc-400">Timeout</div>
+            <div id="drawerTimeout" class="text-sm font-mono font-semibold mt-0.5">5000ms</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800">
+            <div class="text-[11px] text-slate-500 dark:text-zinc-400">30d Uptime</div>
+            <div id="drawerUptime" class="text-sm font-mono font-semibold text-emerald-500 mt-0.5">99.98%</div>
+          </div>
+        </div>
+
+        <!-- Tags & Notes -->
+        <div class="space-y-2">
+          <div id="drawerTags" class="flex flex-wrap gap-1.5"></div>
+          <p id="drawerNotes" class="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed"></p>
+        </div>
+
+        <!-- Interactive SVG Response Time Chart -->
+        <div class="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-900/40 p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Response Time (Last 20 Pings)</h3>
+            <span id="chartHoverInfo" class="text-xs font-mono text-emerald-500 h-4">Hover chart points</span>
+          </div>
+          <div id="svgChartContainer" class="w-full h-44"></div>
+        </div>
+
+        <!-- Recent Health Check Logs -->
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-3">Recent Health Check Logs</h3>
+          <div class="rounded-xl border border-slate-200 dark:border-zinc-800 overflow-hidden">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-zinc-900/80 text-slate-500 dark:text-zinc-400 border-b border-slate-200 dark:border-zinc-800">
+                <tr>
+                  <th class="px-3 py-2 font-medium">Time</th>
+                  <th class="px-3 py-2 font-medium">Status</th>
+                  <th class="px-3 py-2 font-medium">Latency</th>
+                  <th class="px-3 py-2 font-medium">Message</th>
+                </tr>
+              </thead>
+              <tbody id="drawerLogsBody" class="divide-y divide-slate-100 dark:divide-zinc-800/60 font-mono">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ===================== ADD / EDIT SERVICE MODAL ===================== -->
+  <div id="serviceModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div onclick="closeServiceModal()" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-lg rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#111114] shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-bold">Add New Service</h3>
+        <button onclick="closeServiceModal()" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="serviceForm" onsubmit="saveService(event)" class="p-6 space-y-4">
+        <input type="hidden" id="formServiceId" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Service Name *</label>
+            <input id="formName" type="text" required placeholder="e.g. Production API Gateway"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Type *</label>
+            <select id="formType"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500">
+              <option value="web">Web App</option>
+              <option value="worker">Worker</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Endpoint URL *</label>
+          <input id="formUrl" type="url" required placeholder="https://api.example.com/health"
+            class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Expected Status</label>
+            <input id="formExpectedStatus" type="number" value="200" min="100" max="599"
+              class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Interval (sec)</label>
+            <input id="formInterval" type="number" value="30" min="10" max="3600"
+              class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Timeout (ms)</label>
+            <input id="formTimeout" type="number" value="5000" min="500" max="30000"
+              class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Tags (comma-separated)</label>
+          <input id="formTags" type="text" placeholder="prod, eu-west, critical"
+            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">Notes</label>
+          <textarea id="formNotes" rows="2" placeholder="Optional runbook notes or owner info..."
+            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 resize-none"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-zinc-800">
+          <button type="button" onclick="closeServiceModal()"
+            class="px-4 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors">
+            Cancel
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/20 transition-colors">
+            Save Service
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== TOAST NOTIFICATION STACK ===================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none max-w-xs w-full"></div>
+
+  <!-- ===================== APPLICATION SCRIPT ===================== -->
+  <script>
+    const STORAGE_KEY = 'pulseboard_services_v1';
+    const ACTIVITY_KEY = 'pulseboard_activity_v1';
+    const THEME_KEY = 'pulseboard_theme';
+
+    let services = [];
+    let activityFeed = [];
+    let currentFilter = 'all';
+    let currentView = 'grid';
+    let searchQuery = '';
+    let autoRefreshEnabled = true;
+    let countdown = 30;
+    let timerHandle = null;
+    let activeDrawerId = null;
+
+    // Generate realistic 30-day history bars
+    function generateHistory(baseStatus, avgLatency) {
+      const bars = [];
+      const now = new Date();
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(d.getDate() - i);
+        const dateStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        let status = 'operational';
+        let uptime = 100;
+        let r = Math.random();
+
+        if (baseStatus === 'paused') {
+          status = i < 2 ? 'paused' : 'operational';
+          uptime = status === 'paused' ? 100 : 100;
+        } else if (baseStatus === 'down' && i === 0) {
+          status = 'down';
+          uptime = 62.4;
+        } else if (baseStatus === 'degraded' && i < 3) {
+          status = 'degraded';
+          uptime = +(92 + Math.random() * 5).toFixed(2);
+        } else if (r < 0.04) {
+          status = 'degraded';
+          uptime = +(95 + Math.random() * 4).toFixed(2);
+        } else if (r < 0.015) {
+          status = 'down';
+          uptime = +(80 + Math.random() * 12).toFixed(2);
+        }
+        bars.push({ date: dateStr, uptime, status, latency: Math.max(18, Math.round(avgLatency + (Math.random() - 0.5) * 80)) });
+      }
+      return bars;
+    }
+
+    // Generate 20 recent ping latencies for SVG chart
+    function generatePings(avgLatency, status) {
+      const pings = [];
+      const now = Date.now();
+      for (let i = 19; i >= 0; i--) {
+        const t = new Date(now - i * 30000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        let lat = Math.max(15, Math.round(avgLatency + (Math.random() - 0.5) * (avgLatency * 0.45)));
+        let code = 200;
+        let msg = 'OK';
+        if (status === 'down' && i < 2) { lat = 0; code = 502; msg = 'Bad Gateway'; }
+        else if (status === 'degraded' && i < 4) { lat = Math.round(avgLatency * 1.4); code = 200; msg = 'High Latency'; }
+        pings.push({ time: t, latency: lat, code, msg });
+      }
+      return pings;
+    }
+
+    // Default pre-populated services
+    const DEFAULT_SERVICES = [
+      {
+        id: 'svc-1',
+        name: 'Main Marketing Site',
+        type: 'web',
+        url: 'https://pulseboard.dev',
+        status: 'operational',
+        statusCode: 200,
+        expectedStatus: 200,
+        latency: 48,
+        uptime: 99.98,
+        interval: 30,
+        timeout: 5000,
+        tags: ['prod', 'edge', 'cdn'],
+        notes: 'Deployed on global edge network. Primary public landing page.',
+        lastChecked: new Date().toISOString(),
+        history: generateHistory('operational', 48),
+        pings: generatePings(48, 'operational'),
+      },
+      {
+        id: 'svc-2',
+        name: 'Customer Dashboard',
+        type: 'web',
+        url: 'https://app.pulseboard.dev/health',
+        status: 'operational',
+        statusCode: 200,
+        expectedStatus: 200,
+        latency: 112,
+        uptime: 99.94,
+        interval: 30,
+        timeout: 5000,
+        tags: ['prod', 'critical', 'auth'],
+        notes: 'Main SaaS frontend and BFF health endpoint.',
+        lastChecked: new Date().toISOString(),
+        history: generateHistory('operational', 112),
+        pings: generatePings(112, 'operational'),
+      },
+      {
+        id: 'svc-3',
+        name: 'Docs Portal',
+        type: 'web',
+        url: 'https://docs.pulseboard.dev',
+        status: 'operational',
+        statusCode: 200,
+        expectedStatus: 200,
+        latency: 64,
+        uptime: 100.0,
+        interval: 60,
+        timeout: 5000,
+        tags: ['docs', 'static'],
+        notes: 'Developer documentation and API reference.',
+        lastChecked: new Date().toISOString(),
+        history: generateHistory('operational', 64),
+        pings: generatePings(64, 'operational'),
+      },
+      {
+        id: 'svc-4',
+        name: 'Checkout App',
+        type: 'web',
+        url: 'https://checkout.pulseboard.dev/api/ping',
+        status: 'degraded',
+        statusCode: 429,
+        expectedStatus: 200,
+        latency: 842,
+        uptime: 98.72,
+        interval: 15,
+        timeout: 4000,
+        tags: ['prod', 'payments', 'critical'],
+        notes: 'Experiencing elevated upstream latency from payment gateway.',
+        lastChecked: new Date().toISOString(),
+        history: generateHistory('degraded', 720),
+        pings: generatePings(720, 'degraded'),
+      },
+      {
+        id: 'svc-5',
+        name: 'Email Queue Worker',
+        type: 'worker',
+        url: 'https://workers.pulseboard.dev/email-queue/health',
+        status: 'operational',
+        statusCode: 200,
+        expectedStatus: 200,
+        latency: 94,
+        uptime: 99.89,
+        interval: 30,
+        timeout: 5000,
+        tags: ['worker', 'smtp', 'queue'],
+        notes: 'Processes transactional emails and alert notifications.',
+        lastChecked: new Date().toISOString(),
+        history: generateHistory('operational', 94),
+        pings: generatePings(94, 'operational'),
+      },
+      {
+        id: 'svc-6',
+        name: 'Webhook Processor',
+        type: 'worker',
+        url: 'https://hooks.pulseboard.dev/worker/status',
+        status: 'down',
+        statusCode: 502,
+        expectedStatus: 200,
+        latency: 0,
+        uptime: 96.41,
+        interval: 20,
+        timeout: 5000,
+        tags: ['worker', 'webhooks', 'critical'],
+        notes: '502 Bad Gateway returned by worker cluster. Investigating pod restart loop.',
+        lastChecked: new Date().toISOString(),
+        history: generateHistory('down', 180),
+        pings: generatePings(180, 'down'),
+      },
+      {
+        id: 'svc-7',
+        name: 'Cron Billing Job',
+        type: 'worker',
+        url: 'https://jobs.pulseboard.dev/billing/heartbeat',
+        status: 'operational',
+        statusCode: 200,
+        expectedStatus: 200,
+        latency: 158,
+        uptime: 99.91,
+        interval: 60,
+        timeout: 8000,
+        tags: ['worker', 'cron', 'billing'],
+        notes: 'Runs hourly usage aggregation and invoice sync.',
+        lastChecked: new Date().toISOString(),
+        history: generateHistory('operational', 158),
+        pings: generatePings(158, 'operational'),
+      },
+      {
+        id: 'svc-8',
+        name: 'AI Image Resizer Worker',
+        type: 'worker',
+        url: 'https://media-worker.pulseboard.dev/healthz',
+        status: 'degraded',
+        statusCode: 200,
+        expectedStatus: 200,
+        latency: 690,
+        uptime: 99.12,
+        interval: 30,
+        timeout: 10000,
+        tags: ['worker', 'media', 'gpu'],
+        notes: 'Queue depth high during batch uploads; autoscaling pending.',
+        lastChecked: new Date().toISOString(),
+        history: generateHistory('degraded', 610),
+        pings: generatePings(610, 'degraded'),
+      },
+      {
+        id: 'svc-9',
+        name: 'Search Indexer',
+        type: 'worker',
+        url: 'https://indexer.pulseboard.dev/ready',
+        status: 'paused',
+        statusCode: 200,
+        expectedStatus: 200,
+        latency: 0,
+        uptime: 99.95,
+        interval: 60,
+        timeout: 5000,
+        tags: ['worker', 'search', 'maintenance'],
+        notes: 'Paused for scheduled index schema migration.',
+        lastChecked: new Date().toISOString(),
+        history: generateHistory('paused', 120),
+        pings: generatePings(120, 'operational'),
+      }
+    ];
+
+    const DEFAULT_ACTIVITY = [
+      { id: 1, type: 'down', title: 'Webhook Processor returned 502 Bad Gateway', time: '2 min ago', detail: 'Automated health check failed after 5000ms timeout.' },
+      { id: 2, type: 'degraded', title: 'Checkout App latency spike (842ms)', time: '8 min ago', detail: 'Exceeded 500ms warning threshold with HTTP 429.' },
+      { id: 3, type: 'paused', title: 'Search Indexer placed in maintenance', time: '24 min ago', detail: 'Paused by user for schema migration.' },
+      { id: 4, type: 'operational', title: 'All web edge checks completed', time: '31 min ago', detail: '3/4 web services responded under 120ms.' },
+    ];
+
+    // ===================== INITIALIZATION =====================
+    function init() {
+      // Load Theme
+      const savedTheme = localStorage.getItem(THEME_KEY) || 'dark';
+      if (savedTheme === 'light') document.documentElement.classList.remove('dark');
+      else document.documentElement.classList.add('dark');
+
+      // Load Services
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        services = stored ? JSON.parse(stored) : DEFAULT_SERVICES;
+      } catch {
+        services = DEFAULT_SERVICES;
+      }
+
+      // Load Activity
+      try {
+        const storedAct = localStorage.getItem(ACTIVITY_KEY);
+        activityFeed = storedAct ? JSON.parse(storedAct) : DEFAULT_ACTIVITY;
+      } catch {
+        activityFeed = DEFAULT_ACTIVITY;
+      }
+
+      saveData();
+      renderAll();
+      startAutoRefresh();
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(services));
+      localStorage.setItem(ACTIVITY_KEY, JSON.stringify(activityFeed.slice(0, 40)));
+    }
+
+    function logActivity(type, title, detail) {
+      activityFeed.unshift({
+        id: Date.now() + Math.random(),
+        type,
+        title,
+        detail,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      });
+      saveData();
+      renderActivityFeed();
+    }
+
+    // ===================== THEME & AUTO-REFRESH =====================
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      lucide.createIcons();
+    }
+
+    function startAutoRefresh() {
+      if (timerHandle) clearInterval(timerHandle);
+      timerHandle = setInterval(() => {
+        if (!autoRefreshEnabled) return;
+        countdown--;
+        if (countdown <= 0) {
+          countdown = 30;
+          pingAllServices(true);
+        }
+        updateAutoRefreshUI();
+      }, 1000);
+      updateAutoRefreshUI();
+    }
+
+    function toggleAutoRefresh() {
+      autoRefreshEnabled = !autoRefreshEnabled;
+      updateAutoRefreshUI();
+      showToast(autoRefreshEnabled ? 'Auto-refresh resumed (30s)' : 'Auto-refresh paused', 'info');
+    }
+
+    function updateAutoRefreshUI() {
+      const dot = document.getElementById('autoRefreshDot');
+      const label = document.getElementById('autoRefreshLabel');
+      if (!dot || !label) return;
+      if (autoRefreshEnabled) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        label.textContent = `${countdown}s`;
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-zinc-400';
+        label.textContent = 'Paused';
+      }
+    }
+
+    // ===================== RENDER PIPELINE =====================
+    function renderAll() {
+      renderHeaderStatus();
+      renderKPIs();
+      renderControlsUI();
+      renderServices();
+      renderActivityFeed();
+      lucide.createIcons();
+    }
+
+    function renderHeaderStatus() {
+      const active = services.filter(s => s.status !== 'paused');
+      const downCount = active.filter(s => s.status === 'down').length;
+      const degradedCount = active.filter(s => s.status === 'degraded').length;
+      const badge = document.getElementById('overallStatusBadge');
+
+      if (downCount > 0) {
+        badge.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400';
+        badge.innerHTML = `<span class="relative flex h-2 w-2"><span class="animate-status-pulse absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span></span>Major Outage (${downCount} Down)`;
+      } else if (degradedCount > 0) {
+        badge.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400';
+        badge.innerHTML = `<span class="relative flex h-2 w-2"><span class="animate-status-pulse absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span></span>Partial Degraded Performance`;
+      } else {
+        badge.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400';
+        badge.innerHTML = `<span class="relative flex h-2 w-2"><span class="animate-status-pulse absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span></span>All Systems Operational`;
+      }
+    }
+
+    function renderKPIs() {
+      const total = services.length;
+      const webCount = services.filter(s => s.type === 'web').length;
+      const workerCount = services.filter(s => s.type === 'worker').length;
+      const operational = services.filter(s => s.status === 'operational').length;
+      const down = services.filter(s => s.status === 'down').length;
+      const degraded = services.filter(s => s.status === 'degraded').length;
+
+      const activeWithLatency = services.filter(s => s.status !== 'paused' && s.status !== 'down' && s.latency > 0);
+      const avgLatency = activeWithLatency.length
+        ? Math.round(activeWithLatency.reduce((sum, s) => sum + s.latency, 0) / activeWithLatency.length)
+        : 0;
+
+      const avgUptime = total
+        ? (services.reduce((sum, s) => sum + (s.uptime || 0), 0) / total).toFixed(2)
+        : '100.00';
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiBreakdown').textContent = `${webCount} web · ${workerCount} worker`;
+      document.getElementById('kpiOperational').textContent = operational;
+
+      const issuesEl = document.getElementById('kpiIssues');
+      issuesEl.textContent = down + degraded;
+      issuesEl.className = `text-2xl font-bold font-mono tracking-tight ${down > 0 ? 'text-rose-500' : degraded > 0 ? 'text-amber-500' : ''}`;
+      document.getElementById('kpiIssuesSub').textContent = `${down} down · ${degraded} degraded`;
+
+      document.getElementById('kpiLatency').innerHTML = `${avgLatency}<span class="text-sm font-normal text-slate-400 ml-0.5">ms</span>`;
+      document.getElementById('kpiUptime').innerHTML = `${avgUptime}<span class="text-sm font-normal text-slate-400 ml-0.5">%</span>`;
+    }
+
+    function renderControlsUI() {
+      document.querySelectorAll('.filter-tab').forEach(btn => {
+        const active = btn.dataset.filter === currentFilter;
+        btn.className = active
+          ? 'filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-sm'
+          : 'filter-tab px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200';
+      });
+
+      const gridBtn = document.getElementById('viewGridBtn');
+      const tableBtn = document.getElementById('viewTableBtn');
+      if (currentView === 'grid') {
+        gridBtn.className = 'p-1.5 rounded-lg bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-sm transition-all';
+        tableBtn.className = 'p-1.5 rounded-lg text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-all';
+      } else {
+        tableBtn.className = 'p-1.5 rounded-lg bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-sm transition-all';
+        gridBtn.className = 'p-1.5 rounded-lg text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-all';
+      }
+    }
+
+    function getFilteredServices() {
+      return services.filter(s => {
+        if (currentFilter === 'web' && s.type !== 'web') return false;
+        if (currentFilter === 'worker' && s.type !== 'worker') return false;
+        if (currentFilter === 'issues' && s.status !== 'degraded' && s.status !== 'down') return false;
+        if (currentFilter === 'paused' && s.status !== 'paused') return false;
+
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const inName = s.name.toLowerCase().includes(q);
+          const inUrl = s.url.toLowerCase().includes(q);
+          const inTags = (s.tags || []).some(t => t.toLowerCase().includes(q));
+          return inName || inUrl || inTags;
+        }
+        return true;
+      });
+    }
+
+    function getStatusMeta(status) {
+      switch (status) {
+        case 'operational':
+          return { label: 'Operational', dot: 'bg-emerald-500', pulse: true, text: 'text-emerald-600 dark:text-emerald-400', badge: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' };
+        case 'degraded':
+          return { label: 'Degraded', dot: 'bg-amber-500', pulse: true, text: 'text-amber-600 dark:text-amber-400', badge: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
+        case 'down':
+          return { label: 'Down', dot: 'bg-rose-500', pulse: true, text: 'text-rose-600 dark:text-rose-400', badge: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' };
+        default:
+          return { label: 'Paused', dot: 'bg-zinc-400', pulse: false, text: 'text-slate-500 dark:text-zinc-400', badge: 'bg-slate-500/10 text-slate-600 dark:text-zinc-400 border-slate-500/20' };
+      }
+    }
+
+    function renderUptimeBars(history) {
+      return `
+        <div class="flex items-end gap-[2px] h-7 w-full mt-3">
+          ${(history || []).map(bar => {
+            const color = bar.status === 'operational'
+              ? 'bg-emerald-500 hover:bg-emerald-400'
+              : bar.status === 'degraded'
+                ? 'bg-amber-500 hover:bg-amber-400'
+                : bar.status === 'down'
+                  ? 'bg-rose-500 hover:bg-rose-400'
+                  : 'bg-zinc-400/60 dark:bg-zinc-600 hover:bg-zinc-400';
+            return `
+              <div class="bar-wrap relative flex-1 h-full flex items-end cursor-pointer">
+                <div class="w-full rounded-[2px] transition-all ${color}" style="height: ${bar.status === 'down' ? '55%' : bar.status === 'degraded' ? '78%' : '100%'}"></div>
+                <div class="bar-tooltip pointer-events-none opacity-0 transition-all duration-150 absolute bottom-full left-1/2 -translate-x-1/2 z-20 px-2 py-1 rounded-md bg-zinc-900 dark:bg-zinc-800 text-zinc-100 text-[10px] font-mono whitespace-nowrap shadow-lg border border-zinc-700">
+                  <div class="font-semibold">${bar.date}</div>
+                  <div>${bar.uptime}% · ${bar.status}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderServices() {
+      const container = document.getElementById('servicesContainer');
+      const list = getFilteredServices();
+
+      if (!list.length) {
+        container.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-slate-300 dark:border-zinc-800 py-14 text-center">
+            <i data-lucide="search-x" class="w-8 h-8 mx-auto text-slate-400 dark:text-zinc-600 mb-3"></i>
+            <p class="text-sm font-medium text-slate-600 dark:text-zinc-400">No services match your current filter.</p>
+            <button onclick="resetFilters()" class="mt-3 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition-colors">Reset Filters</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (currentView === 'grid') {
+        container.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(renderServiceCard).join('')}</div>`;
+      } else {
+        container.innerHTML = renderServicesTable(list);
+      }
+    }
+
+    function renderServiceCard(s) {
+      const meta = getStatusMeta(s.status);
+      const typeBadge = s.type === 'web'
+        ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20'
+        : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20';
+      const latencyText = s.status === 'paused' ? '—' : s.status === 'down' ? 'ERR' : `${s.latency}ms`;
+      const latencyColor = s.latency > 500 ? 'text-amber-500' : s.status === 'down' ? 'text-rose-500' : 'text-slate-700 dark:text-zinc-200';
+
+      return `
+        <article onclick="openDetailDrawer('${s.id}')" class="group relative rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-5 hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer shadow-sm flex flex-col">
+          <!-- Header row -->
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="relative flex h-2.5 w-2.5 shrink-0">
+                ${meta.pulse ? `<span class="animate-status-pulse absolute inline-flex h-full w-full rounded-full ${meta.dot} opacity-75"></span>` : ''}
+                <span class="relative inline-flex rounded-full h-2.5 w-2.5 ${meta.dot}"></span>
+              </span>
+              <h3 class="font-semibold text-sm truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">${escapeHtml(s.name)}</h3>
+            </div>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${typeBadge} shrink-0">${s.type}</span>
+          </div>
+
+          <!-- URL row -->
+          <div class="flex items-center gap-1.5 mt-2 text-xs font-mono text-slate-500 dark:text-zinc-400 min-w-0">
+            <span class="truncate">${escapeHtml(s.url)}</span>
+            <button onclick="event.stopPropagation(); copyUrl('${escapeHtml(s.url)}')" title="Copy URL" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-emerald-500 shrink-0 transition-colors">
+              <i data-lucide="copy" class="w-3 h-3"></i>
+            </button>
+            <a onclick="event.stopPropagation()" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" title="Open URL" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-emerald-500 shrink-0 transition-colors">
+              <i data-lucide="external-link" class="w-3 h-3"></i>
+            </a>
+          </div>
+
+          <!-- Metrics row -->
+          <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-zinc-800/70">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">Latency</div>
+              <div class="text-xs font-mono font-semibold mt-0.5 ${latencyColor}">${latencyText}</div>
+            </div>
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">Uptime</div>
+              <div class="text-xs font-mono font-semibold mt-0.5 text-emerald-600 dark:text-emerald-400">${s.uptime.toFixed(2)}%</div>
+            </div>
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">HTTP</div>
+              <div class="text-xs font-mono font-semibold mt-0.5 ${s.statusCode >= 400 ? 'text-rose-500' : 'text-slate-700 dark:text-zinc-200'}">${s.status === 'paused' ? 'PAUSED' : s.statusCode}</div>
+            </div>
+          </div>
+
+          <!-- 30-bar mini uptime timeline -->
+          ${renderUptimeBars(s.history)}
+          <div class="flex items-center justify-between text-[10px] text-slate-400 dark:text-zinc-500 mt-1 font-mono">
+            <span>30d ago</span>
+            <span>Today</span>
+          </div>
+
+          <!-- Quick Actions Footer -->
+          <div class="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-zinc-800/70">
+            <div class="flex flex-wrap gap-1 min-w-0">
+              ${(s.tags || []).slice(0, 2).map(tag => `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800/80 text-[10px] font-mono text-slate-500 dark:text-zinc-400">#${escapeHtml(tag)}</span>`).join('')}
+            </div>
+            <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+              <button onclick="pingSingleService('${s.id}')" title="Ping Now" class="p-1.5 rounded-lg text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-500 transition-colors">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="togglePauseService('${s.id}')" title="${s.status === 'paused' ? 'Resume Monitoring' : 'Pause / Maintenance'}" class="p-1.5 rounded-lg text-slate-400 hover:bg-amber-500/10 hover:text-amber-500 transition-colors">
+                <i data-lucide="${s.status === 'paused' ? 'play' : 'pause'}" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="openServiceModal('${s.id}')" title="Edit Service" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-700 dark:hover:text-zinc-200 transition-colors">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="deleteService('${s.id}')" title="Delete Service" class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-500/10 hover:text-rose-500 transition-colors">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderServicesTable(list) {
+      return `
+        <div class="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] overflow-hidden shadow-sm">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-zinc-900/80 text-slate-500 dark:text-zinc-400 border-b border-slate-200 dark:border-zinc-800">
+                <tr>
+                  <th class="px-4 py-3 font-medium">Service</th>
+                  <th class="px-4 py-3 font-medium">Type</th>
+                  <th class="px-4 py-3 font-medium">Status</th>
+                  <th class="px-4 py-3 font-medium">HTTP</th>
+                  <th class="px-4 py-3 font-medium">Latency</th>
+                  <th class="px-4 py-3 font-medium">30d Uptime</th>
+                  <th class="px-4 py-3 font-medium text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-zinc-800/60">
+                ${list.map(s => {
+                  const meta = getStatusMeta(s.status);
+                  const typeBadge = s.type === 'web'
+                    ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20'
+                    : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20';
+                  return `
+                    <tr onclick="openDetailDrawer('${s.id}')" class="hover:bg-slate-50 dark:hover:bg-zinc-900/50 cursor-pointer transition-colors">
+                      <td class="px-4 py-3">
+                        <div class="font-semibold text-slate-900 dark:text-zinc-100">${escapeHtml(s.name)}</div>
+                        <div class="font-mono text-[11px] text-slate-500 dark:text-zinc-400 truncate max-w-xs">${escapeHtml(s.url)}</div>
+                      </td>
+                      <td class="px-4 py-3">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${typeBadge}">${s.type}</span>
+                      </td>
+                      <td class="px-4 py-3">
+                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${meta.badge}">
+                          <span class="w-1.5 h-1.5 rounded-full ${meta.dot}"></span>${meta.label}
+                        </span>
+                      </td>
+                      <td class="px-4 py-3 font-mono ${s.statusCode >= 400 ? 'text-rose-500' : ''}">${s.status === 'paused' ? '—' : s.statusCode}</td>
+                      <td class="px-4 py-3 font-mono ${s.latency > 500 ? 'text-amber-500' : ''}">${s.status === 'paused' || s.status === 'down' ? '—' : `${s.latency}ms`}</td>
+                      <td class="px-4 py-3 font-mono text-emerald-600 dark:text-emerald-400">${s.uptime.toFixed(2)}%</td>
+                      <td class="px-4 py-3 text-right" onclick="event.stopPropagation()">
+                        <div class="inline-flex items-center gap-1">
+                          <button onclick="copyUrl('${escapeHtml(s.url)}')" title="Copy URL" class="p-1.5 rounded hover:bg-slate-200/70 dark:hover:bg-zinc-800 text-slate-400 hover:text-emerald-500"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
+                          <button onclick="pingSingleService('${s.id}')" title="Ping" class="p-1.5 rounded hover:bg-emerald-500/10 text-slate-400 hover:text-emerald-500"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
+                          <button onclick="togglePauseService('${s.id}')" title="Pause/Resume" class="p-1.5 rounded hover:bg-amber-500/10 text-slate-400 hover:text-amber-500"><i data-lucide="${s.status === 'paused' ? 'play' : 'pause'}" class="w-3.5 h-3.5"></i></button>
+                          <button onclick="openServiceModal('${s.id}')" title="Edit" class="p-1.5 rounded hover:bg-slate-200/70 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                          <button onclick="deleteService('${s.id}')" title="Delete" class="p-1.5 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderActivityFeed() {
+      const el = document.getElementById('activityFeed');
+      if (!activityFeed.length) {
+        el.innerHTML = `<div class="px-5 py-8 text-center text-xs text-slate-400 dark:text-zinc-500">No recent activity yet.</div>`;
+        return;
+      }
+      el.innerHTML = activityFeed.map(item => {
+        const dotColor = item.type === 'down' ? 'bg-rose-500'
+          : item.type === 'degraded' ? 'bg-amber-500'
+          : item.type === 'paused' ? 'bg-zinc-400'
+          : item.type === 'info' ? 'bg-sky-500'
+          : 'bg-emerald-500';
+        return `
+          <div class="px-5 py-3 flex items-start justify-between gap-4 hover:bg-slate-50/80 dark:hover:bg-zinc-900/40 transition-colors">
+            <div class="flex items-start gap-3 min-w-0">
+              <span class="w-2 h-2 rounded-full ${dotColor} mt-1.5 shrink-0"></span>
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-slate-800 dark:text-zinc-200 truncate">${escapeHtml(item.title)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">${escapeHtml(item.detail || '')}</div>
+              </div>
+            </div>
+            <span class="text-[11px] font-mono text-slate-400 dark:text-zinc-500 shrink-0">${escapeHtml(item.time)}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ===================== FILTERS & VIEW =====================
+    function setFilter(f) {
+      currentFilter = f;
+      renderControlsUI();
+      renderServices();
+      lucide.createIcons();
+    }
+
+    function setView(v) {
+      currentView = v;
+      renderControlsUI();
+      renderServices();
+      lucide.createIcons();
+    }
+
+    function handleSearch(val) {
+      searchQuery = val;
+      renderServices();
+      lucide.createIcons();
+    }
+
+    function resetFilters() {
+      currentFilter = 'all';
+      searchQuery = '';
+      document.getElementById('searchInput').value = '';
+      renderControlsUI();
+      renderServices();
+      lucide.createIcons();
+    }
+
+    // ===================== HEALTH CHECK SIMULATION =====================
+    function simulatePing(s) {
+      if (s.status === 'paused') return;
+      const roll = Math.random();
+      let newStatus = 'operational';
+      let code = s.expectedStatus || 200;
+      let latency = Math.max(22, Math.round((s.latency || 95) + (Math.random() - 0.5) * 70));
+      let msg = 'OK';
+
+      if (s.status === 'down') {
+        if (roll < 0.45) { newStatus = 'operational'; latency = 120 + Math.round(Math.random() * 80); code = 200; msg = 'Recovered'; }
+        else { newStatus = 'down'; latency = 0; code = 502; msg = 'Bad Gateway'; }
+      } else if (s.status === 'degraded') {
+        if (roll < 0.5) { newStatus = 'operational'; latency = 140 + Math.round(Math.random() * 90); code = 200; msg = 'Recovered'; }
+        else if (roll < 0.9) { newStatus = 'degraded'; latency = 520 + Math.round(Math.random() * 380); code = 200; msg = 'High Latency'; }
+        else { newStatus = 'down'; latency = 0; code = 504; msg = 'Timeout'; }
+      } else {
+        if (roll < 0.08) { newStatus = 'degraded'; latency = 560 + Math.round(Math.random() * 300); code = 200; msg = 'High Latency'; }
+        else if (roll < 0.1) { newStatus = 'down'; latency = 0; code = 502; msg = 'Bad Gateway'; }
+      }
+
+      const prevStatus = s.status;
+      s.status = newStatus;
+      s.statusCode = code;
+      s.latency = latency;
+      s.lastChecked = new Date().toISOString();
+
+      if (!s.pings) s.pings = [];
+      s.pings.push({
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        latency,
+        code,
+        msg
+      });
+      if (s.pings.length > 20) s.pings.shift();
+
+      if (prevStatus !== newStatus) {
+        logActivity(newStatus, `${s.name} transitioned to ${newStatus.toUpperCase()}`, `HTTP ${code} · ${latency}ms`);
+      }
+    }
+
+    function pingAllServices(silent = false) {
+      const icon = document.getElementById('pingAllIcon');
+      if (icon) icon.classList.add('animate-spin');
+      countdown = 30;
+      updateAutoRefreshUI();
+
+      setTimeout(() => {
+        services.forEach(s => simulatePing(s));
+        saveData();
+        renderAll();
+        if (activeDrawerId) populateDrawer(activeDrawerId);
+        if (icon) icon.classList.remove('animate-spin');
+        if (!silent) {
+          logActivity('info', 'Manual Ping All completed', `Checked ${services.filter(s => s.status !== 'paused').length} active endpoints.`);
+          showToast('Pinged all active services', 'success');
+        }
+      }, 450);
+    }
+
+    function pingSingleService(id) {
+      const s = services.find(x => x.id === id);
+      if (!s) return;
+      if (s.status === 'paused') {
+        showToast('Service is paused. Resume to ping.', 'info');
+        return;
+      }
+      simulatePing(s);
+      saveData();
+      renderAll();
+      if (activeDrawerId === id) populateDrawer(id);
+      logActivity(s.status, `Pinged ${s.name}`, `HTTP ${s.statusCode} · ${s.latency}ms`);
+      showToast(`${s.name}: HTTP ${s.statusCode} (${s.latency}ms)`, s.status === 'down' ? 'error' : 'success');
+    }
+
+    function togglePauseService(id) {
+      const s = services.find(x => x.id === id);
+      if (!s) return;
+      if (s.status === 'paused') {
+        s.status = 'operational';
+        s.latency = 95;
+        s.statusCode = s.expectedStatus || 200;
+        logActivity('operational', `Resumed monitoring for ${s.name}`, 'Status check active.');
+        showToast(`Resumed ${s.name}`, 'success');
+      } else {
+        s.status = 'paused';
+        s.latency = 0;
+        logActivity('paused', `Paused ${s.name}`, 'Placed in maintenance mode.');
+        showToast(`Paused ${s.name}`, 'info');
+      }
+      saveData();
+      renderAll();
+      if (activeDrawerId === id) populateDrawer(id);
+    }
+
+    function deleteService(id) {
+      const s = services.find(x => x.id === id);
+      if (!s) return;
+      services = services.filter(x => x.id !== id);
+      saveData();
+      if (activeDrawerId === id) closeDetailDrawer();
+      logActivity('info', `Removed ${s.name}`, `URL: ${s.url}`);
+      renderAll();
+      showToast(`Deleted ${s.name}`, 'info');
+    }
+
+    function clearActivityFeed() {
+      activityFeed = [];
+      saveData();
+      renderActivityFeed();
+      showToast('Activity feed cleared', 'info');
+    }
+
+    // ===================== SERVICE DETAIL SLIDE-OVER DRAWER =====================
+    function openDetailDrawer(id) {
+      activeDrawerId = id;
+      populateDrawer(id);
+      const drawer = document.getElementById('detailDrawer');
+      const backdrop = document.getElementById('detailBackdrop');
+      const panel = document.getElementById('detailDrawerPanel');
+      drawer.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        backdrop.classList.remove('opacity-0');
+        panel.classList.remove('translate-x-full');
+      });
+      lucide.createIcons();
+    }
+
+    function closeDetailDrawer() {
+      activeDrawerId = null;
+      const drawer = document.getElementById('detailDrawer');
+      const backdrop = document.getElementById('detailBackdrop');
+      const panel = document.getElementById('detailDrawerPanel');
+      backdrop.classList.add('opacity-0');
+      panel.classList.add('translate-x-full');
+      setTimeout(() => drawer.classList.add('hidden'), 250);
+    }
+
+    function populateDrawer(id) {
+      const s = services.find(x => x.id === id);
+      if (!s) return;
+      const meta = getStatusMeta(s.status);
+      const typeBadgeClass = s.type === 'web'
+        ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20'
+        : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20';
+
+      document.getElementById('drawerTypeBadge').className = `px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${typeBadgeClass}`;
+      document.getElementById('drawerTypeBadge').textContent = s.type;
+
+      document.getElementById('drawerStatusBadge').className = `inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${meta.badge}`;
+      document.getElementById('drawerStatusBadge').innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${meta.dot}"></span>${meta.label}`;
+
+      document.getElementById('drawerTitle').textContent = s.name;
+      document.getElementById('drawerUrl').textContent = s.url;
+      document.getElementById('drawerExternalLink').href = s.url;
+      document.getElementById('drawerCopyBtn').onclick = () => copyUrl(s.url);
+
+      document.getElementById('drawerPingBtn').onclick = () => pingSingleService(s.id);
+      document.getElementById('drawerPauseBtn').innerHTML = `<i data-lucide="${s.status === 'paused' ? 'play' : 'pause'}" class="w-3.5 h-3.5"></i> ${s.status === 'paused' ? 'Resume' : 'Pause'}`;
+      document.getElementById('drawerPauseBtn').onclick = () => togglePauseService(s.id);
+      document.getElementById('drawerEditBtn').onclick = () => openServiceModal(s.id);
+      document.getElementById('drawerDeleteBtn').onclick = () => deleteService(s.id);
+
+      document.getElementById('drawerExpectedStatus').textContent = s.expectedStatus || 200;
+      document.getElementById('drawerInterval').textContent = `${s.interval || 30}s`;
+      document.getElementById('drawerTimeout').textContent = `${s.timeout || 5000}ms`;
+      document.getElementById('drawerUptime').textContent = `${s.uptime.toFixed(2)}%`;
+
+      document.getElementById('drawerTags').innerHTML = (s.tags || []).map(t => `<span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-[11px] font-mono text-slate-600 dark:text-zinc-300">#${escapeHtml(t)}</span>`).join('');
+      document.getElementById('drawerNotes').textContent = s.notes || 'No notes provided for this service.';
+
+      renderSvgChart(s.pings || []);
+
+      const logsBody = document.getElementById('drawerLogsBody');
+      logsBody.innerHTML = [...(s.pings || [])].reverse().slice(0, 10).map(p => `
+        <tr>
+          <td class="px-3 py-2 text-slate-500 dark:text-zinc-400">${escapeHtml(p.time)}</td>
+          <td class="px-3 py-2 ${p.code >= 400 ? 'text-rose-500' : 'text-emerald-500'} font-semibold">${p.code}</td>
+          <td class="px-3 py-2">${p.latency}ms</td>
+          <td class="px-3 py-2 text-slate-600 dark:text-zinc-300 font-sans">${escapeHtml(p.msg)}</td>
+        </tr>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function renderSvgChart(pings) {
+      const container = document.getElementById('svgChartContainer');
+      const hoverInfo = document.getElementById('chartHoverInfo');
+      if (!pings.length) {
+        container.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">No ping data</div>`;
+        return;
+      }
+
+      const w = 500;
+      const h = 150;
+      const padX = 12;
+      const padY = 16;
+      const maxLat = Math.max(200, ...pings.map(p => p.latency));
+
+      const pts = pings.map((p, i) => {
+        const x = padX + (i / Math.max(1, pings.length - 1)) * (w - padX * 2);
+        const y = h - padY - ((p.latency / maxLat) * (h - padY * 2));
+        return { x, y, ...p };
+      });
+
+      const linePath = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+      const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${h - padY} L ${pts[0].x.toFixed(1)} ${h - padY} Z`;
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-full overflow-visible">
+          <defs>
+            <linearGradient id="latGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#10b981" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="#10b981" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+          <!-- Baseline grid lines -->
+          <line x1="${padX}" y1="${padY}" x2="${w - padX}" y2="${padY}" stroke="currentColor" stroke-opacity="0.08" stroke-dasharray="3 3" />
+          <line x1="${padX}" y1="${h / 2}" x2="${w - padX}" y2="${h / 2}" stroke="currentColor" stroke-opacity="0.08" stroke-dasharray="3 3" />
+          <line x1="${padX}" y1="${h - padY}" x2="${w - padX}" y2="${h - padY}" stroke="currentColor" stroke-opacity="0.12" />
+          <path d="${areaPath}" fill="url(#latGrad)" />
+          <path d="${linePath}" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          ${pts.map(pt => `
+            <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4"
+              class="fill-emerald-500 stroke-white dark:stroke-zinc-900 cursor-pointer transition-transform hover:scale-150"
+              stroke-width="2"
+              onmouseenter="document.getElementById('chartHoverInfo').textContent='${pt.time} · ${pt.latency}ms (HTTP ${pt.code})'"
+              onmouseleave="document.getElementById('chartHoverInfo').textContent='Hover chart points'" />
+          `).join('')}
+        </svg>
+      `;
+      hoverInfo.textContent = 'Hover chart points';
+    }
+
+    // ===================== ADD / EDIT MODAL =====================
+    function openServiceModal(editId = null) {
+      const modal = document.getElementById('serviceModal');
+      const form = document.getElementById('serviceForm');
+      form.reset();
+
+      if (editId) {
+        const s = services.find(x => x.id === editId);
+        if (!s) return;
+        document.getElementById('modalTitle').textContent = 'Edit Service';
+        document.getElementById('formServiceId').value = s.id;
+        document.getElementById('formName').value = s.name;
+        document.getElementById('formType').value = s.type;
+        document.getElementById('formUrl').value = s.url;
+        document.getElementById('formExpectedStatus').value = s.expectedStatus || 200;
+        document.getElementById('formInterval').value = s.interval || 30;
+        document.getElementById('formTimeout').value = s.timeout || 5000;
+        document.getElementById('formTags').value = (s.tags || []).join(', ');
+        document.getElementById('formNotes').value = s.notes || '';
+      } else {
+        document.getElementById('modalTitle').textContent = 'Add New Service';
+        document.getElementById('formServiceId').value = '';
+        document.getElementById('formExpectedStatus').value = 200;
+        document.getElementById('formInterval').value = 30;
+        document.getElementById('formTimeout').value = 5000;
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeServiceModal() {
+      const modal = document.getElementById('serviceModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveService(e) {
+      e.preventDefault();
+      const id = document.getElementById('formServiceId').value;
+      const name = document.getElementById('formName').value.trim();
+      const type = document.getElementById('formType').value;
+      const url = document.getElementById('formUrl').value.trim();
+      const expectedStatus = parseInt(document.getElementById('formExpectedStatus').value, 10) || 200;
+      const interval = parseInt(document.getElementById('formInterval').value, 10) || 30;
+      const timeout = parseInt(document.getElementById('formTimeout').value, 10) || 5000;
+      const tags = document.getElementById('formTags').value.split(',').map(t => t.trim()).filter(Boolean);
+      const notes = document.getElementById('formNotes').value.trim();
+
+      if (id) {
+        const idx = services.findIndex(x => x.id === id);
+        if (idx !== -1) {
+          services[idx] = { ...services[idx], name, type, url, expectedStatus, interval, timeout, tags, notes };
+          logActivity('info', `Updated ${name}`, `Endpoint: ${url}`);
+          showToast(`Updated ${name}`, 'success');
+          if (activeDrawerId === id) populateDrawer(id);
+        }
+      } else {
+        const initLat = 65 + Math.round(Math.random() * 80);
+        const newSvc = {
+          id: 'svc-' + Date.now(),
+          name,
+          type,
+          url,
+          status: 'operational',
+          statusCode: expectedStatus,
+          expectedStatus,
+          latency: initLat,
+          uptime: 100.0,
+          interval,
+          timeout,
+          tags,
+          notes,
+          lastChecked: new Date().toISOString(),
+          history: generateHistory('operational', initLat),
+          pings: generatePings(initLat, 'operational')
+        };
+        services.unshift(newSvc);
+        logActivity('operational', `Added ${name}`, `New ${type.toUpperCase()} monitor started.`);
+        showToast(`Added ${name}`, 'success');
+      }
+
+      saveData();
+      closeServiceModal();
+      renderAll();
+    }
+
+    // ===================== UTILITIES =====================
+    function copyUrl(url) {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('URL copied to clipboard', 'success');
+      } catch {
+        showToast('Failed to copy URL', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = type === 'success'
+        ? 'border-emerald-500/30 bg-zinc-900 text-emerald-400'
+        : type === 'error'
+          ? 'border-rose-500/30 bg-zinc-900 text-rose-400'
+          : 'border-zinc-700 bg-zinc-900 text-zinc-100';
+      const icon = type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-circle' : 'info';
+
+      el.className = `pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border ${colors} shadow-xl text-xs font-medium transition-all duration-200 translate-y-2 opacity-0`;
+      el.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      lucide.createIcons();
+
+      requestAnimationFrame(() => {
+        el.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    // Boot application
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
