@@ -70,8 +70,8 @@ html.dark body.bg-slate-50 { background-color: var(--ss-canvas-bg); }
 .ss-group-stack {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  padding: 0.75rem;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
   border-radius: 1rem;
   border: 1px solid var(--ss-stack-border);
   background: var(--ss-stack-bg);

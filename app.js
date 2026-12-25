@@ -921,7 +921,7 @@ function groupFilteredServices(list) {
 
 function renderUptimeBars(history) {
   return `
-    <div class="flex items-end gap-[2px] h-7 w-full mt-3">
+    <div class="flex items-end gap-[2px] h-3.5 w-full mt-2.5">
       ${(history || []).map(bar => {
         const color = bar.status === 'operational'
           ? 'bg-emerald-500 hover:bg-emerald-400'
@@ -986,13 +986,13 @@ function renderServices() {
 
     return `
       <section class="ss-group-section">
-        <div class="ss-group-wrapper ${accentClass} p-4">
-          <div class="ss-group-header flex flex-wrap items-baseline gap-3 gap-y-0.5 min-w-0 mb-3">
+        <div class="ss-group-wrapper ${accentClass} px-4 py-3">
+          <div class="ss-group-header flex flex-wrap items-baseline gap-3 gap-y-0.5 min-w-0 mb-2">
             <h3 class="ss-group-title text-[0.9375rem] font-semibold tracking-[-0.015em] leading-snug text-[#0f172a] dark:text-[#fafafa]">${escapeHtml(humanizeType(group.key))}</h3>
             <p class="ss-group-summary min-w-0 text-[0.6875rem] font-medium text-[#475569] dark:text-[#d4d4d8] tabular-nums whitespace-normal sm:whitespace-nowrap">${escapeHtml(countText)} · ${escapeHtml(summary)} · avg ${escapeHtml(latencyText)}</p>
           </div>
           ${currentView === 'grid'
-            ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${group.items.map(renderServiceCard).join('')}</div>`
+            ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">${group.items.map(renderServiceCard).join('')}</div>`
             : renderServicesTable(group.items)}
         </div>
       </section>
@@ -1002,7 +1002,7 @@ function renderServices() {
   const body = groups
     ? `<div class="ss-group-stack">${groups.map(renderGroup).join('')}</div>`
     : currentView === 'grid'
-      ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(renderServiceCard).join('')}</div>`
+      ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">${list.map(renderServiceCard).join('')}</div>`
       : renderServicesTable(list);
 
   container.innerHTML = body;
@@ -1018,7 +1018,7 @@ function renderServiceCard(s) {
   const httpColor = (s.statusCode >= 400 || ((s.status === 'down' || s.status === 'timeout') && !s.statusCode)) ? 'text-rose-500' : '';
 
   return `
-    <article onclick="openDetailDrawer('${s.id}')" class="group relative rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-5 hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer shadow-sm flex flex-col ss-service-card">
+    <article onclick="openDetailDrawer('${s.id}')" class="group relative rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-3.5 hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer shadow-sm flex flex-col ss-service-card">
       <!-- Header row -->
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -1032,7 +1032,7 @@ function renderServiceCard(s) {
       </div>
 
       <!-- URL row -->
-      <div class="flex items-center gap-1.5 mt-2 text-xs font-mono text-slate-500 dark:text-zinc-400 min-w-0">
+      <div class="flex items-center gap-1.5 mt-1.5 text-xs font-mono text-slate-500 dark:text-zinc-400 min-w-0">
         <span class="truncate">${escapeHtml(s.url)}</span>
         <button onclick="event.stopPropagation(); copyServiceUrl('${s.id}')" title="Copy URL" aria-label="Copy URL for ${escapeHtml(s.name)}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-emerald-500 shrink-0 transition-colors">
           <i data-lucide="copy" class="w-3 h-3"></i>
@@ -1043,7 +1043,7 @@ function renderServiceCard(s) {
       </div>
 
       <!-- Metrics row -->
-      <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-zinc-800/70">
+      <div class="grid grid-cols-3 gap-2 mt-2.5 pt-2 border-t border-slate-100 dark:border-zinc-800/70">
         <div>
           <div class="text-[10px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">Latency</div>
           <div class="text-xs font-mono font-semibold mt-0.5 ${latencyColor}">${latencyText}</div>
@@ -1060,13 +1060,13 @@ function renderServiceCard(s) {
 
       <!-- 30-bar mini uptime timeline -->
       ${renderUptimeBars(s.history)}
-      <div class="flex items-center justify-between text-[10px] text-slate-400 dark:text-zinc-500 mt-1 font-mono">
+      <div class="flex items-center justify-between text-[10px] text-slate-400 dark:text-zinc-500 mt-0.5 font-mono">
         <span>30d ago</span>
         <span>Today</span>
       </div>
 
       <!-- Quick Actions Footer -->
-      <div class="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-zinc-800/70">
+      <div class="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-slate-100 dark:border-zinc-800/70">
         <div class="flex flex-wrap gap-1 min-w-0">
           ${(s.tags || []).slice(0, 2).map(tag => `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800/80 text-[10px] font-mono text-slate-500 dark:text-zinc-400">#${escapeHtml(tag)}</span>`).join('')}
         </div>
